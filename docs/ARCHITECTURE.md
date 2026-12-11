@@ -20,14 +20,16 @@ ApplyTrack follows a **modular monolithic architecture** split into two top-leve
 
 ---
 
-## 3. Database Plan (Deferred to Phase 2)
+## 3. Database & Authentication Architecture (Phase 2)
 
-MongoDB is **not connected in Phase 1** and will be integrated in Phase 2.
-
-Three primary collections are planned:
-1. **`Users`** — Registered user accounts, hashed credentials, and profile preferences.
-2. **`Applications`** — Internship and job application records (`company`, `role`, `jobType`, `status`, `deadline`, `notes`, etc.).
-3. **`Interviews`** — Interview rounds, dates, formats, and preparation notes linked to applications.
+- **Phase 2 (Implemented):**
+  - Reusable MongoDB connection helper in `server/src/config/db.js` using `MONGODB_URI` with explicit failure handling (no silent fallback to another database).
+  - `Users` Mongoose model in `server/src/models/User.js` (lowercase/trimmed unique `email`, `select: false` + JSON sanitization on `passwordHash`, automatic timestamps).
+  - Zod request validation (`server/src/validators/authValidators.js` + `middleware/validateRequest.js`) and bcryptjs password hashing (`BCRYPT_SALT_ROUNDS = 12`).
+  - HTTP-only JWT cookie authentication (`utils/cookies.js`, `utils/jwt.js`, `cookie-parser`), CORS `credentials: true`, rate limiting (`middleware/rateLimiters.js`), CSRF origin verification for cookie-bearing mutations (`middleware/csrfProtection.js`), reusable JWT auth middleware (`middleware/authMiddleware.js`), `GET /api/auth/me`, and `POST /api/auth/logout`.
+- **Phase 3+ (Planned):**
+  - **`Applications`** model and CRUD routes (`company`, `role`, `jobType`, `status`, `deadline`, `notes`, etc.).
+  - **`Interviews`** model and CRUD routes (interview rounds, dates, formats, and preparation notes linked to applications).
 
 ### Data Ownership & Security Rules
 - Every application and interview record **must** reference its owning user (`userId`).

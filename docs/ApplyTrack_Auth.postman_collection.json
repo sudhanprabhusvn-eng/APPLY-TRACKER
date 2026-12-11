@@ -1,0 +1,100 @@
+{
+  "info": {
+    "_postman_id": "a7a3e600-8e4a-4b4e-9e6a-applytrack-phase2",
+    "name": "ApplyTrack Auth API (Phase 2)",
+    "description": "Postman collection for ApplyTrack Phase 2 backend health and HTTP-only cookie JWT authentication endpoints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
+        },
+        "description": "Verifies API availability without requiring MongoDB connectivity. Expected: 200 OK with {\"success\": true, \"message\": \"ApplyTrack API is running\"}."
+      }
+    },
+    {
+      "name": "Register User",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Aarav Sharma\",\n  \"email\": \"aarav@example.com\",\n  \"password\": \"StrongPassword123\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/auth/register",
+          "host": ["{{baseUrl}}"],
+          "path": ["auth", "register"]
+        },
+        "description": "Registers a new user account. Expected: 201 Created with sanitized user object (no passwordHash). Duplicate email returns 409 Conflict; invalid payload returns 400 Bad Request."
+      }
+    },
+    {
+      "name": "Login User",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"aarav@example.com\",\n  \"password\": \"StrongPassword123\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["auth", "login"]
+        },
+        "description": "Authenticates credentials and issues an HTTP-only cookie (applytrack_token). Postman automatically stores the cookie in its cookie jar for subsequent requests. Expected: 200 OK with user profile (token is not returned in JSON)."
+      }
+    },
+    {
+      "name": "Get Current User",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/me",
+          "host": ["{{baseUrl}}"],
+          "path": ["auth", "me"]
+        },
+        "description": "Returns the authenticated user's safe profile using the applytrack_token HTTP-only cookie (or optional Authorization: Bearer <token> header). Expected: 200 OK with user profile; 401 Unauthorized when missing, invalid, or expired."
+      }
+    },
+    {
+      "name": "Logout User",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/logout",
+          "host": ["{{baseUrl}}"],
+          "path": ["auth", "logout"]
+        },
+        "description": "Clears the applytrack_token HTTP-only cookie using matching Path, HttpOnly, SameSite, and Secure attributes. Expected: 200 OK with {\"success\": true, \"message\": \"Logged out successfully\"}."
+      }
+    }
+  ]
+}

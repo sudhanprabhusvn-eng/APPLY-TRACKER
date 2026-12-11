@@ -1,6 +1,8 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
+import authRoutes from './routes/authRoutes.js';
 import healthRoutes from './routes/healthRoutes.js';
 
 const app = express();
@@ -14,9 +16,11 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json());
+app.use(cookieParser());
+app.use(express.json({ limit: '16kb' }));
 
 app.use('/api/health', healthRoutes);
+app.use('/api/auth', authRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({
@@ -26,14 +30,30 @@ app.use((_req, res) => {
 });
 
 app.use((err, _req, res, _next) => {
-  const statusCode = err.status || 500;
-  res.status(statusCode).json({
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid JSON payload',
+    });
+  }
+
+  const statusCode = err?.statusCode || err?.status || 500;
+  const isOperational = Boolean(err?.isOperational) || statusCode < 500;
+  const message =
+    process.env.NODE_ENV === 'production' && !isOperational
+      ? 'Internal server error'
+      : err?.message || 'Internal server error';
+
+  const payload = {
     success: false,
-    message:
-      process.env.NODE_ENV === 'production'
-        ? 'Internal server error'
-        : err.message || 'Internal server error',
-  });
+    message,
+  };
+
+  if (err?.details && statusCode < 500) {
+    payload.errors = err.details;
+  }
+
+  return res.status(statusCode).json(payload);
 });
 
 export default app;

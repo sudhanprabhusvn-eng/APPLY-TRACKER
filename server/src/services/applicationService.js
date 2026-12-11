@@ -1,0 +1,214 @@
+import Application from '../models/Application.js';
+import { AppError } from '../utils/AppError.js';
+
+const ALLOWED_APPLICATION_FIELDS = [
+  'company',
+  'role',
+  'jobType',
+  'location',
+  'jobUrl',
+  'status',
+  'applicationDate',
+  'deadline',
+  'notes',
+];
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function pickApplicationFields(input) {
+  const sanitized = {};
+  for (const field of ALLOWED_APPLICATION_FIELDS) {
+    if (Object.hasOwn(input, field) && input[field] !== undefined) {
+      sanitized[field] = input[field];
+    }
+  }
+  return sanitized;
+}
+
+/**
+ * Formats an Application document into a clean API response object.
+ * @param {Record<string, any>} doc
+ */
+export function formatApplication(doc) {
+  return {
+    id: String(doc._id ?? doc.id),
+    userId: String(doc.userId),
+    company: doc.company,
+    role: doc.role,
+    jobType: doc.jobType,
+    location: doc.location ?? '',
+    jobUrl: doc.jobUrl ?? '',
+    status: doc.status,
+    applicationDate: doc.applicationDate,
+    deadline: doc.deadline ?? null,
+    notes: doc.notes ?? '',
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+/**
+ * Creates a new application strictly owned by the authenticated user.
+ * @param {string} userId
+ * @param {Record<string, any>} payload
+ * @param {{ ApplicationModel?: typeof Application }} [deps]
+ */
+export async function createApplication(userId, payload, deps = {}) {
+  const ApplicationModel = deps.ApplicationModel ?? Application;
+  const safeFields = pickApplicationFields(payload);
+
+  const created = await ApplicationModel.create({
+    ...safeFields,
+    userId,
+  });
+
+  return {
+    application: formatApplication(created),
+  };
+}
+
+/**
+ * Lists paginated, filtered, sorted, and searched applications owned by the user.
+ * @param {string} userId
+ * @param {{
+ *   search?: string,
+ *   status?: string,
+ *   jobType?: string,
+ *   page?: number,
+ *   limit?: number,
+ *   sortBy?: string,
+ *   sortOrder?: 'asc' | 'desc'
+ * }} query
+ * @param {{ ApplicationModel?: typeof Application }} [deps]
+ */
+const ALLOWED_SORT_FIELDS = new Set([
+  'createdAt',
+  'updatedAt',
+  'applicationDate',
+  'deadline',
+  'company',
+  'role',
+  'status',
+]);
+
+function clampInt(value, fallback, min, max) {
+  const num = Number(value);
+  if (!Number.isInteger(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
+export async function listApplications(userId, query = {}, deps = {}) {
+  const ApplicationModel = deps.ApplicationModel ?? Application;
+
+  const page = clampInt(query.page, 1, 1, 1000);
+  const limit = clampInt(query.limit, 10, 1, 100);
+  const sortBy = ALLOWED_SORT_FIELDS.has(query.sortBy) ? query.sortBy : 'createdAt';
+  const sortOrder = query.sortOrder === 'asc' ? 1 : -1;
+
+  const filter = { userId };
+
+  if (query.status) {
+    filter.status = query.status;
+  }
+
+  if (query.jobType) {
+    filter.jobType = query.jobType;
+  }
+
+  if (query.search) {
+    const pattern = new RegExp(escapeRegex(query.search), 'i');
+    filter.$or = [{ company: pattern }, { role: pattern }];
+  }
+
+  const skip = (page - 1) * limit;
+  const sort = { [sortBy]: sortOrder, _id: -1 };
+
+  const [docs, total] = await Promise.all([
+    ApplicationModel.find(filter).sort(sort).skip(skip).limit(limit),
+    ApplicationModel.countDocuments(filter),
+  ]);
+
+  const totalPages = Math.ceil(total / limit);
+
+  return {
+    applications: docs.map(formatApplication),
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNextPage: page * limit < total,
+      hasPrevPage: page > 1,
+    },
+  };
+}
+
+/**
+ * Retrieves a single application owned by the authenticated user.
+ * Returns 404 for missing records or records owned by another user to prevent IDOR.
+ * @param {string} userId
+ * @param {string} applicationId
+ * @param {{ ApplicationModel?: typeof Application }} [deps]
+ */
+export async function getApplicationById(userId, applicationId, deps = {}) {
+  const ApplicationModel = deps.ApplicationModel ?? Application;
+  const doc = await ApplicationModel.findOne({ _id: applicationId, userId });
+
+  if (!doc) {
+    throw new AppError('Application not found', 404);
+  }
+
+  return {
+    application: formatApplication(doc),
+  };
+}
+
+/**
+ * Updates allowed fields of an application owned by the authenticated user.
+ * @param {string} userId
+ * @param {string} applicationId
+ * @param {Record<string, any>} payload
+ * @param {{ ApplicationModel?: typeof Application }} [deps]
+ */
+export async function updateApplication(userId, applicationId, payload, deps = {}) {
+  const ApplicationModel = deps.ApplicationModel ?? Application;
+  const safeUpdates = pickApplicationFields(payload);
+
+  const updated = await ApplicationModel.findOneAndUpdate(
+    { _id: applicationId, userId },
+    { $set: safeUpdates },
+    { returnDocument: 'after', runValidators: true }
+  );
+
+  if (!updated) {
+    throw new AppError('Application not found', 404);
+  }
+
+  return {
+    application: formatApplication(updated),
+  };
+}
+
+/**
+ * Deletes an application owned by the authenticated user.
+ * @param {string} userId
+ * @param {string} applicationId
+ * @param {{ ApplicationModel?: typeof Application }} [deps]
+ */
+export async function deleteApplication(userId, applicationId, deps = {}) {
+  const ApplicationModel = deps.ApplicationModel ?? Application;
+  const deleted = await ApplicationModel.findOneAndDelete({
+    _id: applicationId,
+    userId,
+  });
+
+  if (!deleted) {
+    throw new AppError('Application not found', 404);
+  }
+
+  return {
+    deletedId: String(deleted._id ?? deleted.id),
+  };
+}

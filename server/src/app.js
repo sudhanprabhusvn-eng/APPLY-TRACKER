@@ -2,6 +2,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
+import applicationRoutes from './routes/applicationRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import healthRoutes from './routes/healthRoutes.js';
 
@@ -21,6 +22,7 @@ app.use(express.json({ limit: '16kb' }));
 
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/applications', applicationRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({
@@ -29,11 +31,30 @@ app.use((_req, res) => {
   });
 });
 
-app.use((err, _req, res, _next) => {
+export function errorHandler(err, _req, res, _next) {
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({
       success: false,
       message: 'Invalid JSON payload',
+    });
+  }
+
+  if (err?.name === 'ValidationError') {
+    const errors = Object.values(err.errors ?? {}).map((item) => ({
+      field: item.path || 'body',
+      message: item.message,
+    }));
+    return res.status(400).json({
+      success: false,
+      message: 'Validation failed',
+      ...(errors.length > 0 ? { errors } : {}),
+    });
+  }
+
+  if (err?.name === 'CastError') {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid ID format',
     });
   }
 
@@ -54,6 +75,8 @@ app.use((err, _req, res, _next) => {
   }
 
   return res.status(statusCode).json(payload);
-});
+}
+
+app.use(errorHandler);
 
 export default app;

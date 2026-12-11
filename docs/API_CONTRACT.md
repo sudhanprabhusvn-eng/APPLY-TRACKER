@@ -148,10 +148,24 @@ Base URL (local development): `http://localhost:5000/api`
 }
 ```
 
+### Applications (Phase 3 — Module 1)
+
+All endpoints under `/api/applications` require authentication (`applytrack_token` HTTP-only cookie or `Authorization: Bearer <token>`) and are rate-limited (`120` requests / `15` min) and strictly scoped to the authenticated user (`req.user.id`).
+
+- **`POST /api/applications`** — Creates an application (`201 Created`).
+  - Body: `{ company, role, jobType, location?, jobUrl?, status?, applicationDate?, deadline?, notes? }`
+  - `jobType`: `Internship | Full-time | Part-time | Contract`
+  - `status`: `Applied | Shortlisted | Interview | Selected | Rejected` (default `Applied`)
+  - Rejects `userId` or unknown keys (`400`).
+- **`GET /api/applications`** — Lists applications owned by the authenticated user (`200 OK`) with `{ applications, pagination }`.
+  - Query params: `search` (matches `company` or `role`), `status`, `jobType`, `page` (default `1`, max `1000`), `limit` (default `10`, max `100`), `sortBy` (`createdAt | updatedAt | applicationDate | deadline | company | role | status`), `sortOrder` (`asc | desc`).
+- **`GET /api/applications/:id`** — Returns a single owned application (`200 OK`), `400` on invalid ObjectId, `404` if missing or owned by another user.
+- **`PATCH /api/applications/:id`** — Partially updates allowed application fields (`200 OK`), `400` on invalid ObjectId/body or empty update, `404` if missing or owned by another user.
+- **`DELETE /api/applications/:id`** — Deletes an owned application (`200 OK`), `400` on invalid ObjectId, `404` if missing or owned by another user.
+
 ---
 
 ## 3. Planned Endpoints (Phase 3+ — Not Yet Implemented)
 
-- `/api/applications` — Protected CRUD, search, filtering, status updates, and pagination
 - `/api/interviews` — Protected interview scheduling and notes tied to user applications
 - `/api/analytics` — Aggregated status counts and upcoming deadlines derived from real user records

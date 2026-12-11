@@ -446,7 +446,7 @@ test('HTTP cookie auth flow: login cookie issuance, /me verification (valid/miss
     });
     assert.equal(bearerRes.status, 200);
 
-    // 9. CSRF check blocks cross-origin cookie-bearing POST request
+    // 9. CSRF check blocks cross-origin and opaque Origin: null cookie-bearing POST requests
     const csrfBlockedRes = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
       headers: {
@@ -455,6 +455,24 @@ test('HTTP cookie auth flow: login cookie issuance, /me verification (valid/miss
       },
     });
     assert.equal(csrfBlockedRes.status, 403);
+
+    const nullOriginBlockedRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookiePair,
+        Origin: 'null',
+      },
+    });
+    assert.equal(nullOriginBlockedRes.status, 403);
+
+    const fileOriginBlockedRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookiePair,
+        Origin: 'file://',
+      },
+    });
+    assert.equal(fileOriginBlockedRes.status, 403);
 
     // 10. Logout clears cookie with matching attributes and returns 200
     const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {

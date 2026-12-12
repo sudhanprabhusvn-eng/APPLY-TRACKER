@@ -1,5 +1,8 @@
+import { runInTransaction } from '../config/db.js';
 import Application from '../models/Application.js';
+import Interview from '../models/Interview.js';
 import { AppError } from '../utils/AppError.js';
+import { clampInt, escapeRegex } from '../utils/queryHelpers.js';
 
 const ALLOWED_APPLICATION_FIELDS = [
   'company',
@@ -13,9 +16,15 @@ const ALLOWED_APPLICATION_FIELDS = [
   'notes',
 ];
 
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+const ALLOWED_SORT_FIELDS = new Set([
+  'createdAt',
+  'updatedAt',
+  'applicationDate',
+  'deadline',
+  'company',
+  'role',
+  'status',
+]);
 
 function pickApplicationFields(input) {
   const sanitized = {};
@@ -83,22 +92,6 @@ export async function createApplication(userId, payload, deps = {}) {
  * }} query
  * @param {{ ApplicationModel?: typeof Application }} [deps]
  */
-const ALLOWED_SORT_FIELDS = new Set([
-  'createdAt',
-  'updatedAt',
-  'applicationDate',
-  'deadline',
-  'company',
-  'role',
-  'status',
-]);
-
-function clampInt(value, fallback, min, max) {
-  const num = Number(value);
-  if (!Number.isInteger(num)) return fallback;
-  return Math.min(max, Math.max(min, num));
-}
-
 export async function listApplications(userId, query = {}, deps = {}) {
   const ApplicationModel = deps.ApplicationModel ?? Application;
 
@@ -192,23 +185,62 @@ export async function updateApplication(userId, applicationId, payload, deps = {
 }
 
 /**
- * Deletes an application owned by the authenticated user.
+ * Deletes an application owned by the authenticated user and atomically cascades deletion
+ * to any associated user-owned interviews inside a MongoDB transaction (fail-closed).
+ * Only unit tests injecting mock models without a session bypass real transactions.
  * @param {string} userId
  * @param {string} applicationId
- * @param {{ ApplicationModel?: typeof Application }} [deps]
+ * @param {{
+ *   ApplicationModel?: typeof Application,
+ *   InterviewModel?: typeof Interview,
+ *   startSession?: () => Promise<any>,
+ *   runInTransaction?: (fn: any) => Promise<any>
+ * }} [deps]
  */
 export async function deleteApplication(userId, applicationId, deps = {}) {
   const ApplicationModel = deps.ApplicationModel ?? Application;
-  const deleted = await ApplicationModel.findOneAndDelete({
-    _id: applicationId,
-    userId,
-  });
+  const InterviewModel = deps.InterviewModel ?? Interview;
 
-  if (!deleted) {
-    throw new AppError('Application not found', 404);
+  // Capture cascade requirement once up front before entering the transaction.
+  const shouldCascade = Boolean(deps.InterviewModel) || InterviewModel === Interview;
+  const requiresTransaction =
+    ApplicationModel === Application ||
+    (shouldCascade && InterviewModel === Interview) ||
+    Boolean(deps.startSession || deps.runInTransaction);
+
+  const executeDelete = async (session) => {
+    const sessionOpts = session ? { session } : undefined;
+
+    const deleted = await ApplicationModel.findOneAndDelete(
+      { _id: applicationId, userId },
+      sessionOpts
+    );
+
+    if (!deleted) {
+      throw new AppError('Application not found', 404);
+    }
+
+    let deletedInterviewsCount = 0;
+    if (shouldCascade) {
+      const cascadeResult = await InterviewModel.deleteMany(
+        { applicationId, userId },
+        sessionOpts
+      );
+      deletedInterviewsCount = cascadeResult?.deletedCount ?? 0;
+    }
+
+    return {
+      deletedId: String(deleted._id ?? deleted.id),
+      deletedInterviewsCount,
+    };
+  };
+
+  if (!requiresTransaction) {
+    return executeDelete(null);
   }
 
-  return {
-    deletedId: String(deleted._id ?? deleted.id),
-  };
+  return runInTransaction(executeDelete, {
+    startSession: deps.startSession,
+    runInTransaction: deps.runInTransaction,
+  });
 }

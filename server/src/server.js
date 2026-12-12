@@ -1,7 +1,12 @@
 import 'dotenv/config';
 import app from './app.js';
-import { connectDatabase, disconnectDatabase } from './config/db.js';
+import {
+  connectDatabase,
+  disconnectDatabase,
+  verifyTransactionTopology,
+} from './config/db.js';
 import Application from './models/Application.js';
+import Interview from './models/Interview.js';
 import User from './models/User.js';
 
 const PORT = Number(process.env.PORT) || 5000;
@@ -20,7 +25,8 @@ async function startServer() {
   if (mongoUri) {
     try {
       await connectDatabase(mongoUri);
-      await Promise.all([User.init(), Application.init()]);
+      await verifyTransactionTopology({ requireConnection: true });
+      await Promise.all([User.init(), Application.init(), Interview.init()]);
     } catch (error) {
       console.error('Failed to connect to MongoDB:', error.message);
       process.exit(1);

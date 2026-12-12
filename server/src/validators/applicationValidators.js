@@ -1,5 +1,11 @@
 import { z } from 'zod';
 import { APPLICATION_STATUSES, JOB_TYPES } from '../models/Application.js';
+import {
+  createOptionalHttpUrlSchema,
+  emptyStringToUndefined,
+  optionalNullableDateSchema,
+  strictDateSchema,
+} from './commonSchemas.js';
 
 export const APPLICATION_SORT_FIELDS = [
   'createdAt',
@@ -11,66 +17,7 @@ export const APPLICATION_SORT_FIELDS = [
   'status',
 ];
 
-function emptyStringToUndefined(value) {
-  if (typeof value === 'string' && value.trim() === '') {
-    return undefined;
-  }
-  return value;
-}
-
-function emptyStringToNull(value) {
-  if (value === null || (typeof value === 'string' && value.trim() === '')) {
-    return null;
-  }
-  return value;
-}
-
-function isValidHttpUrl(value) {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-const optionalUrlSchema = z.preprocess(
-  (value) => (value === null ? '' : value),
-  z
-    .string({ error: 'Job URL must be a string' })
-    .trim()
-    .max(500, 'Job URL must be at most 500 characters')
-    .refine((val) => val === '' || isValidHttpUrl(val), {
-      message: 'Job URL must be a valid http or https URL',
-    })
-);
-
-/**
- * Strictly parses ISO/date strings or Date objects without coercing null,
- * booleans, or raw numbers into 1970 epoch dates.
- */
-const strictDateSchema = z
-  .custom(
-    (value) => {
-      if (value instanceof Date) {
-        return !Number.isNaN(value.getTime());
-      }
-      if (typeof value === 'string') {
-        const trimmed = value.trim();
-        if (!trimmed) return false;
-        const parsed = new Date(trimmed);
-        return !Number.isNaN(parsed.getTime());
-      }
-      return false;
-    },
-    { message: 'Invalid date format' }
-  )
-  .transform((value) => (value instanceof Date ? value : new Date(value.trim())));
-
-const optionalNullableDateSchema = z.preprocess(
-  emptyStringToNull,
-  z.union([z.null(), strictDateSchema])
-);
+const optionalUrlSchema = createOptionalHttpUrlSchema('Job URL');
 
 export const createApplicationSchema = z
   .object({

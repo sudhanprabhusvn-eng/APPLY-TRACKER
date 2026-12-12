@@ -8,6 +8,7 @@ import User from '../src/models/User.js';
 import { AUTH_COOKIE_NAME } from '../src/utils/cookies.js';
 
 const hasLiveMongoConfig = Boolean(process.env.MONGODB_URI?.trim() && process.env.JWT_SECRET?.trim());
+const requireLiveDb = process.env.REQUIRE_LIVE_DB_TESTS === 'true';
 
 async function registerAndLoginUser(baseUrl, { name, email, password }) {
   const regRes = await fetch(`${baseUrl}/api/auth/register`, {
@@ -36,11 +37,15 @@ async function registerAndLoginUser(baseUrl, { name, email, password }) {
 test(
   'Live MongoDB Atlas integration: Application CRUD, search, filtering, pagination, sorting, date validation, and user isolation',
   {
-    skip: !hasLiveMongoConfig
+    skip: !hasLiveMongoConfig && !requireLiveDb
       ? 'Requires live MONGODB_URI and JWT_SECRET environment variables'
       : false,
   },
   async () => {
+    assert.ok(
+      hasLiveMongoConfig,
+      'REQUIRE_LIVE_DB_TESTS=true requires MONGODB_URI and JWT_SECRET'
+    );
     const suffix = Date.now();
     const emailA = `applytrack.app.a.${suffix}@example.com`;
     const emailB = `applytrack.app.b.${suffix}@example.com`;

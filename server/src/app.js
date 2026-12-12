@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import applicationRoutes from './routes/applicationRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import healthRoutes from './routes/healthRoutes.js';
+import interviewRoutes from './routes/interviewRoutes.js';
 
 const app = express();
 
@@ -23,6 +24,7 @@ app.use(express.json({ limit: '16kb' }));
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/applications', applicationRoutes);
+app.use('/api/interviews', interviewRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({

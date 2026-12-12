@@ -161,8 +161,8 @@ test('Zod application schemas validate strictly, reject epoch-coerced garbage da
   assert.equal(valid.data.status, 'Applied');
   assert.ok(valid.data.deadline instanceof Date);
 
-  // Date coercion regression checks: null, numbers, and booleans must NOT coerce to 1970 epoch dates
-  for (const badDate of [null, 0, 12345, true, false, 'not-a-date']) {
+  // Date coercion regression checks: null, numbers, booleans, "0", and invalid calendar dates must fail
+  for (const badDate of [null, 0, 12345, true, false, '0', '2026-02-30', '2025-02-29', 'not-a-date']) {
     const res = createApplicationSchema.safeParse({
       company: 'Acme',
       role: 'Engineer',
@@ -172,7 +172,58 @@ test('Zod application schemas validate strictly, reject epoch-coerced garbage da
     assert.equal(res.success, false, `Expected applicationDate=${String(badDate)} to fail`);
   }
 
-  for (const badDeadline of [0, 12345, true, false, 'not-a-date']) {
+  const offsetApp = createApplicationSchema.safeParse({
+    company: 'Acme',
+    role: 'Engineer',
+    jobType: 'Full-time',
+    applicationDate: '2026-12-20T10:30:00+05:30',
+  });
+  assert.equal(offsetApp.success, true);
+  assert.equal(offsetApp.data.applicationDate.toISOString(), '2026-12-20T05:00:00.000Z');
+
+  const negOffsetApp = createApplicationSchema.safeParse({
+    company: 'Acme',
+    role: 'Engineer',
+    jobType: 'Full-time',
+    applicationDate: '2026-12-20T22:30:00-05:00',
+  });
+  assert.equal(negOffsetApp.success, true);
+  assert.equal(negOffsetApp.data.applicationDate.toISOString(), '2026-12-21T03:30:00.000Z');
+
+  // L2 / R2: Years 0000-0099 and century leap rules must parse accurately
+  for (const [dateStr, expectedYear] of [
+    ['0000-01-01', 0],
+    ['0001-01-01', 1],
+    ['0004-02-29', 4],
+    ['0050-02-28', 50],
+    ['0099-12-31', 99],
+    ['0100-01-01', 100],
+    ['2000-02-29', 2000],
+  ]) {
+    const parsed = createApplicationSchema.safeParse({
+      company: 'Acme',
+      role: 'Engineer',
+      jobType: 'Full-time',
+      applicationDate: dateStr,
+    });
+    assert.equal(parsed.success, true, `Expected ${dateStr} to succeed`);
+    assert.equal(parsed.data.applicationDate.getUTCFullYear(), expectedYear);
+  }
+  for (const badCenturyDate of ['0050-02-29', '1900-02-29']) {
+    assert.equal(
+      createApplicationSchema.safeParse({
+        company: 'Acme',
+        role: 'Engineer',
+        jobType: 'Full-time',
+        applicationDate: badCenturyDate,
+      }).success,
+      false,
+      `Expected ${badCenturyDate} to fail`
+    );
+  }
+
+  // L3: Invalid deadline preserves specific "Invalid date format" message
+  for (const badDeadline of [0, 12345, true, false, '0', '2026-02-30', 'not-a-date']) {
     const res = createApplicationSchema.safeParse({
       company: 'Acme',
       role: 'Engineer',
@@ -180,6 +231,7 @@ test('Zod application schemas validate strictly, reject epoch-coerced garbage da
       deadline: badDeadline,
     });
     assert.equal(res.success, false, `Expected deadline=${String(badDeadline)} to fail`);
+    assert.equal(res.error.issues[0].message, 'Invalid date format');
   }
 
   // Empty string on create applicationDate omits field; empty/null on deadline clears to null
@@ -206,6 +258,14 @@ test('Zod application schemas validate strictly, reject epoch-coerced garbage da
   });
   assert.equal(validUpdateIso.success, true);
   assert.ok(validUpdateIso.data.applicationDate instanceof Date);
+
+  const validUpdate00xx = updateApplicationSchema.safeParse({
+    applicationDate: '0042-07-04',
+    deadline: '0099-12-31',
+  });
+  assert.equal(validUpdate00xx.success, true);
+  assert.equal(validUpdate00xx.data.applicationDate.getUTCFullYear(), 42);
+  assert.equal(validUpdate00xx.data.deadline.getUTCFullYear(), 99);
 
   const clearDeadline = updateApplicationSchema.safeParse({ deadline: null });
   assert.equal(clearDeadline.success, true);
@@ -454,8 +514,18 @@ test('applicationService enforces ownership scoping, date/status sorting, regex 
       updateApplication(userB, a1.application.id, { status: 'Rejected' }, { ApplicationModel: mockModel }),
     (err) => err.statusCode === 404
   );
+  const mockInterviewModel = {
+    async deleteMany() {
+      return { deletedCount: 0 };
+    },
+  };
+
   await assert.rejects(
-    () => deleteApplication(userB, a1.application.id, { ApplicationModel: mockModel }),
+    () =>
+      deleteApplication(userB, a1.application.id, {
+        ApplicationModel: mockModel,
+        InterviewModel: mockInterviewModel,
+      }),
     (err) => err.statusCode === 404
   );
 
@@ -469,7 +539,10 @@ test('applicationService enforces ownership scoping, date/status sorting, regex 
   assert.equal(updated.application.status, 'Shortlisted');
   assert.equal(updated.application.company, 'Alpha C++ Corp');
 
-  const deleted = await deleteApplication(userA, a1.application.id, { ApplicationModel: mockModel });
+  const deleted = await deleteApplication(userA, a1.application.id, {
+    ApplicationModel: mockModel,
+    InterviewModel: mockInterviewModel,
+  });
   assert.equal(deleted.deletedId, a1.application.id);
 });
 
@@ -530,12 +603,21 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
 
   const appStore = [];
   const mockAppModel = createInMemoryApplicationModel(appStore);
+  const mockInterviewModel = {
+    async deleteMany() {
+      return { deletedCount: 0 };
+    },
+  };
   const controller = createApplicationController({
     createFn: (uid, body) => createApplication(uid, body, { ApplicationModel: mockAppModel }),
     listFn: (uid, query) => listApplications(uid, query, { ApplicationModel: mockAppModel }),
     getByIdFn: (uid, id) => getApplicationById(uid, id, { ApplicationModel: mockAppModel }),
     updateFn: (uid, id, body) => updateApplication(uid, id, body, { ApplicationModel: mockAppModel }),
-    deleteFn: (uid, id) => deleteApplication(uid, id, { ApplicationModel: mockAppModel }),
+    deleteFn: (uid, id) =>
+      deleteApplication(uid, id, {
+        ApplicationModel: mockAppModel,
+        InterviewModel: mockInterviewModel,
+      }),
   });
 
   const testApp = express();
@@ -585,7 +667,26 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
       assert.equal(res.status, 400, `Expected 400 for query ?${badQuery}`);
     }
 
-    // 4. Invalid bodies over HTTP -> 400
+    // 4. Invalid bodies over HTTP -> 400 (including specific deadline message)
+    const badDeadlineHttpRes = await fetch(`${baseUrl}/api/applications`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `applytrack_token=${tokenA}`,
+      },
+      body: JSON.stringify({
+        company: 'Acme',
+        role: 'Dev',
+        jobType: 'Full-time',
+        deadline: 'not-a-date',
+      }),
+    });
+    assert.equal(badDeadlineHttpRes.status, 400);
+    const badDeadlineJson = await badDeadlineHttpRes.json();
+    assert.deepEqual(badDeadlineJson.errors, [
+      { field: 'deadline', message: 'Invalid date format' },
+    ]);
+
     for (const badBody of [
       { company: '   ', role: 'Dev', jobType: 'Full-time' },
       { role: 'Dev', jobType: 'Full-time' },

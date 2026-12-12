@@ -161,11 +161,26 @@ All endpoints under `/api/applications` require authentication (`applytrack_toke
   - Query params: `search` (matches `company` or `role`), `status`, `jobType`, `page` (default `1`, max `1000`), `limit` (default `10`, max `100`), `sortBy` (`createdAt | updatedAt | applicationDate | deadline | company | role | status`), `sortOrder` (`asc | desc`).
 - **`GET /api/applications/:id`** — Returns a single owned application (`200 OK`), `400` on invalid ObjectId, `404` if missing or owned by another user.
 - **`PATCH /api/applications/:id`** — Partially updates allowed application fields (`200 OK`), `400` on invalid ObjectId/body or empty update, `404` if missing or owned by another user.
-- **`DELETE /api/applications/:id`** — Deletes an owned application (`200 OK`), `400` on invalid ObjectId, `404` if missing or owned by another user.
+- **`DELETE /api/applications/:id`** — Deletes an owned application and cascades deletion to its associated user-owned interviews (`200 OK`), `400` on invalid ObjectId, `404` if missing or owned by another user.
+
+### Interviews (Phase 3 — Module 2)
+
+All endpoints under `/api/interviews` require authentication (`applytrack_token` HTTP-only cookie or `Authorization: Bearer <token>`), are rate-limited (`120` requests / `15` min), validate CSRF origins for cookie mutations, and are strictly scoped to the authenticated user (`req.user.id`).
+
+- **`POST /api/interviews`** — Creates an interview linked to an application owned by the authenticated user (`201 Created`).
+  - Body: `{ applicationId, round, interviewDate, interviewType?, meetingLink?, notes?, status? }`
+  - `interviewType`: `Phone | Video | Onsite | Technical | HR` (default `Video`)
+  - `status`: `Scheduled | Completed | Cancelled | Rescheduled` (default `Scheduled`)
+  - Rejects `userId` or unknown keys (`400`); returns `404` if `applicationId` does not exist or belongs to another user.
+  - Response: `{ success: true, message: "Interview created successfully", data: { interview } }`
+- **`GET /api/interviews`** — Lists interviews owned by the authenticated user (`200 OK`) with `{ success: true, data: { interviews, pagination } }` (includes safe `application` summary `{ id, company, role, jobType, status }`).
+  - Query params: `search` (matches `round` or `notes`), `status`, `interviewType`, `applicationId`, `timeframe` (`all | upcoming | past`, default `all`), `page` (default `1`, max `1000`), `limit` (default `10`, max `100`), `sortBy` (`interviewDate | createdAt | updatedAt | status | round`, default `interviewDate`), `sortOrder` (`asc | desc`, defaults to `asc` for `all`/`upcoming` and `desc` for `past`).
+- **`GET /api/interviews/:id`** — Returns a single owned interview (`200 OK`), `400` on invalid ObjectId, `404` if missing or owned by another user.
+- **`PATCH /api/interviews/:id`** — Partially updates allowed interview fields (`200 OK`). Re-verifies application ownership if `applicationId` changes; `400` on invalid ObjectId/body or empty update; `404` if interview or target application is missing or owned by another user.
+- **`DELETE /api/interviews/:id`** — Deletes an owned interview (`200 OK` with `{ success: true, message: "Interview deleted successfully", data: { deletedId } }`), `400` on invalid ObjectId, `404` if missing or owned by another user.
 
 ---
 
 ## 3. Planned Endpoints (Phase 3+ — Not Yet Implemented)
 
-- `/api/interviews` — Protected interview scheduling and notes tied to user applications
 - `/api/analytics` — Aggregated status counts and upcoming deadlines derived from real user records

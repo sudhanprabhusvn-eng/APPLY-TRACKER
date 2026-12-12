@@ -4,10 +4,11 @@ Centralized Internship and Job Application Management System built with the MERN
 
 ## Current Phase
 
-**Phase 2: Backend Architecture and Authentication**
+**Phase 3 (Modules 1 & 2): Applications & Interviews API**
 
 - **Frontend:** React + Vite + Tailwind CSS v4 temporary environment verification screen (Phase 1 foundation preserved)
-- **Backend:** Node.js + Express.js ES module REST API with MongoDB/Mongoose configuration, `User` model, Zod validation, `bcryptjs` hashing, rate limiting, Helmet, CORS (`credentials: true`), CSRF origin check, and HTTP-only cookie JWT authentication (`register`, `login`, `me`, `logout`)
+- **Backend:** Node.js + Express.js ES module REST API with MongoDB Atlas (`Users`, `Applications`, `Interviews`), Zod validation, `bcryptjs` hashing, rate limiting, Helmet, CORS (`credentials: true`), CSRF origin check, HTTP-only cookie JWT authentication, and transactional cascade deletion / parent coordination.
+  - **MongoDB Topology Requirement:** Multi-document transactions require a **replica set** or **supported sharded cluster** (satisfied by **MongoDB Atlas**). When MongoDB is configured, startup (`verifyTransactionTopology`) checks topology via the `hello` command and fails closed if the deployment is standalone or if the `hello` check fails, without exposing credentials or connection strings (non-production startup without `MONGODB_URI` keeps `/api/health` active while DB-backed routes return `503`).
 
 ## Tech Stack
 
@@ -51,7 +52,10 @@ npm run dev
 
 ## Authentication Testing & Postman
 
-- **Backend unit & HTTP tests (no live DB required for unit suite; live Atlas test runs when `MONGODB_URI` and `JWT_SECRET` are set):**
+- **Backend tests:**
+  - `npm run test:unit` — Unit, schema, validation, and mock-session transaction tests (no DB required)
+  - `npm run test:integration` — Live MongoDB Atlas integration & concurrency tests (requires `MONGODB_URI` and `JWT_SECRET`; set `REQUIRE_LIVE_DB_TESTS=true` in CI so missing credentials fail loudly instead of skipping)
+  - `npm test` — Runs all unit and integration tests
 
 ```powershell
 cd ApplyTrack\server

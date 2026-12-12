@@ -1,0 +1,6 @@
+* text=auto
+
+# Keep Vite's entry HTML and Tailwind v4 CSS entry excluded from GitHub Linguist
+# so small (<1%) markup/style wrappers are not grouped into an "Other" bucket.
+*.html linguist-detectable=false
+*.css linguist-detectable=false

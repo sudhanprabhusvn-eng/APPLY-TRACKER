@@ -27,11 +27,12 @@ ApplyTrack follows a **modular monolithic architecture** split into two top-leve
   - `Users` Mongoose model in `server/src/models/User.js` (lowercase/trimmed unique `email`, `select: false` + JSON sanitization on `passwordHash`, automatic timestamps).
   - Zod request validation (`server/src/validators/authValidators.js` + `middleware/validateRequest.js`) and bcryptjs password hashing (`BCRYPT_SALT_ROUNDS = 12`).
   - HTTP-only JWT cookie authentication (`utils/cookies.js`, `utils/jwt.js`, `cookie-parser`), CORS `credentials: true`, rate limiting (`middleware/rateLimiters.js`), CSRF origin verification for cookie-bearing mutations (`middleware/csrfProtection.js`), reusable JWT auth middleware (`middleware/authMiddleware.js`), `GET /api/auth/me`, and `POST /api/auth/logout`.
-- **Phase 3 — Applications & Interviews (Implemented):**
+- **Phase 3 — Applications, Interviews & Dashboard Analytics (Implemented):**
   - **`Applications`** model (`server/src/models/Application.js`) and **`Interviews`** model (`server/src/models/Interview.js`) strictly scoped to `userId`.
+  - **Dashboard Analytics Aggregation (`/api/analytics`):** Implemented via `analyticsRoutes.js` / `analyticsController.js` / `analyticsService.js` / `analyticsValidators.js`, computing per-user `ObjectId`-matched `$facet` aggregations and bounded indexed queries across `Application` and `Interview` records without hardcoded metrics.
   - **MongoDB Transaction & Topology Requirements:** Application cascade deletion (`deleteApplication`) and interview creation/reassignment (`createInterview`, `updateInterview`) execute inside MongoDB multi-document transactions (`runInTransaction` in `server/src/config/db.js`), coordinating on the parent `Application` document without altering `updatedAt`. Multi-document transactions require a **replica set** or **supported sharded deployment** (**MongoDB Atlas** satisfies this requirement). When a database connection is active or required (such as startup after `connectDatabase` or in production), `verifyTransactionTopology` verifies topology via the `hello` command and fails closed with an explicit error—without logging credentials or connection strings—if the instance is standalone or if the `hello` command fails, while preserving disconnected non-production/test-context behavior; runtime `runInTransaction` likewise fails closed when disconnected or unsupported.
-- **Phase 3+ (Planned):**
-  - Dashboard analytics aggregation (`/api/analytics`).
+- **Phase 4+ (Planned):**
+  - React authentication, applications, interviews, and dashboard analytics UI integration (`client/`).
 
 ### Data Ownership & Security Rules
 - Every application and interview record **must** reference its owning user (`userId`).

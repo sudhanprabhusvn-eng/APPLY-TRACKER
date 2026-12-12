@@ -179,8 +179,83 @@ All endpoints under `/api/interviews` require authentication (`applytrack_token`
 - **`PATCH /api/interviews/:id`** — Partially updates allowed interview fields (`200 OK`). Re-verifies application ownership if `applicationId` changes; `400` on invalid ObjectId/body or empty update; `404` if interview or target application is missing or owned by another user.
 - **`DELETE /api/interviews/:id`** — Deletes an owned interview (`200 OK` with `{ success: true, message: "Interview deleted successfully", data: { deletedId } }`), `400` on invalid ObjectId, `404` if missing or owned by another user.
 
+### Dashboard Analytics (Phase 3 — Module 3)
+
+- **Endpoint:** `GET /api/analytics`
+- **Authentication:** Required (`applytrack_token` HTTP-only cookie or `Authorization: Bearer <token>`)
+- **Database Required:** Yes (returns `503` if MongoDB is not connected)
+- **Rate Limit:** `120` requests / `15` min
+- **Ownership:** Strictly scoped to `req.user.id` (never accepts `userId` in query parameters; aggregates `Application` and `Interview` documents belonging to the authenticated user).
+- **Query Parameters (all optional, unknown keys rejected with `400`):**
+  - `deadlineDays`: integer `1–90` (default `14`) — lookahead window in days for upcoming active application deadlines (`Applied | Shortlisted | Interview`).
+  - `interviewDays`: integer `1–90` (default `14`) — lookahead window in days for upcoming active interviews (`Scheduled | Rescheduled`).
+  - `recentLimit`: integer `1–20` (default `5`) — maximum items returned in `upcomingDeadlines`, `upcomingInterviews`, and `recentApplications`.
+  - `months`: integer `1–24` (default `6`) — number of trailing UTC calendar months included in `applications.monthlyTrend`.
+- **Conversion Rate Definitions (rounded to 1 decimal place; `0` when `totalApplications === 0`):**
+  - `responseRate`: percentage of applications whose status is not `Applied`.
+  - `interviewConversionRate`: percentage of applications whose status is `Interview` or `Selected`.
+  - `selectionRate`: percentage of applications whose status is `Selected`.
+- **Success Response (`200 OK`):**
+
+```json
+{
+  "success": true,
+  "data": {
+    "overview": {
+      "totalApplications": 7,
+      "activeApplications": 5,
+      "totalInterviews": 5,
+      "upcomingInterviewsCount": 2,
+      "upcomingDeadlinesCount": 3,
+      "overdueDeadlinesCount": 1,
+      "responseRate": 71.4,
+      "interviewConversionRate": 42.9,
+      "selectionRate": 14.3
+    },
+    "applications": {
+      "byStatus": {
+        "Applied": 2,
+        "Shortlisted": 1,
+        "Interview": 2,
+        "Selected": 1,
+        "Rejected": 1
+      },
+      "byJobType": {
+        "Internship": 3,
+        "Full-time": 2,
+        "Part-time": 1,
+        "Contract": 1
+      },
+      "monthlyTrend": [
+        { "month": "2026-07", "count": 0 }
+      ]
+    },
+    "interviews": {
+      "byStatus": {
+        "Scheduled": 2,
+        "Completed": 1,
+        "Cancelled": 1,
+        "Rescheduled": 1
+      },
+      "byType": {
+        "Phone": 1,
+        "Video": 1,
+        "Onsite": 1,
+        "Technical": 1,
+        "HR": 1
+      }
+    },
+    "upcomingDeadlines": [],
+    "upcomingInterviews": [],
+    "recentApplications": []
+  }
+}
+```
+
+- **Error Responses:** `400` (invalid or unknown query parameters), `401` (unauthenticated), `429` (rate limit), `503` (database unavailable)
+
 ---
 
-## 3. Planned Endpoints (Phase 3+ — Not Yet Implemented)
+## 3. Planned Endpoints (Phase 4+ — Not Yet Implemented)
 
-- `/api/analytics` — Aggregated status counts and upcoming deadlines derived from real user records
+- Profile preferences and CSV export endpoints (P2)

@@ -10,7 +10,8 @@ Base URL (local development): `http://localhost:5000/api`
 - The JWT is **not** returned in the JSON response body when using cookie authentication.
 - Protected endpoints read the JWT from `req.cookies.applytrack_token` (with optional `Authorization: Bearer <token>` header fallback).
 - CORS is configured with `credentials: true` restricted to `CLIENT_URL`.
-- Cross-site state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) carrying the auth cookie validate `Origin`/`Referer` against `CLIENT_URL` alongside `SameSite=Lax` cookies.
+- Cross-site state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) carrying the auth cookie validate `Origin`/`Referer` against `CLIENT_URL` alongside `SameSite=Lax` cookies (fail-closed: requests missing both `Origin` and `Referer` are rejected with `403`, whereas Bearer-only requests without cookies do not require `Origin`).
+- **Credential Precedence:** Provide **either** the `applytrack_token` cookie **or** the `Authorization: Bearer <token>` header; sending both simultaneously is rejected as conflicting (`401`).
 
 ---
 
@@ -56,6 +57,7 @@ Base URL (local development): `http://localhost:5000/api`
       "id": "...",
       "name": "Aarav Sharma",
       "email": "aarav@example.com",
+      "themePreference": "system",
       "createdAt": "...",
       "updatedAt": "..."
     }
@@ -90,6 +92,7 @@ Base URL (local development): `http://localhost:5000/api`
       "id": "...",
       "name": "Aarav Sharma",
       "email": "aarav@example.com",
+      "themePreference": "system",
       "createdAt": "...",
       "updatedAt": "..."
     }
@@ -99,9 +102,10 @@ Base URL (local development): `http://localhost:5000/api`
 
 - **Error Responses:** `400` (validation/JSON error), `401` (`"Invalid email or password"`), `429` (rate limit), `503` (database unavailable)
 
-### Get Current User
+### Get Current User (Profile Read)
 
 - **Endpoint:** `GET /api/auth/me`
+- **Purpose:** Serves as the canonical authenticated profile read endpoint (paired with `PATCH /api/profile` for profile updates).
 - **Authentication:** Required (`applytrack_token` HTTP-only cookie or `Authorization: Bearer <token>`)
 - **Database Required:** Yes (returns `503` if MongoDB is not connected)
 - **Success Response (`200 OK`):**
@@ -114,6 +118,7 @@ Base URL (local development): `http://localhost:5000/api`
       "id": "...",
       "name": "Aarav Sharma",
       "email": "aarav@example.com",
+      "themePreference": "system",
       "createdAt": "...",
       "updatedAt": "..."
     }
@@ -121,13 +126,13 @@ Base URL (local development): `http://localhost:5000/api`
 }
 ```
 
-- **Error Responses:** `401` (missing, invalid, malformed, expired token, or user no longer exists), `429` (rate limit), `503` (database unavailable)
+- **Error Responses:** `401` (missing, conflicting, invalid, malformed, expired, or revoked token, or user no longer exists), `429` (rate limit), `503` (database unavailable)
 
 ### Logout User
 
 - **Endpoint:** `POST /api/auth/logout`
-- **Authentication:** Clears `applytrack_token` cookie using matching `Path`, `HttpOnly`, `SameSite`, and `Secure` attributes
-- **Database Required:** No
+- **Authentication & Session Revocation:** Clears `applytrack_token` cookie using matching `Path`, `HttpOnly`, `SameSite`, and `Secure` attributes. When a valid token (cookie or Bearer) is presented and MongoDB is connected, globally revokes **all active sessions** (both cookie and Bearer) for that user by incrementing `tokenVersion`.
+- **Database Required:** No (cookie clearing still succeeds idempotently when offline or without a token)
 - **Success Response (`200 OK`):**
 
 ```json
@@ -150,7 +155,7 @@ Base URL (local development): `http://localhost:5000/api`
 
 ### Applications (Phase 3 — Module 1)
 
-All endpoints under `/api/applications` require authentication (`applytrack_token` HTTP-only cookie or `Authorization: Bearer <token>`) and are rate-limited (`120` requests / `15` min) and strictly scoped to the authenticated user (`req.user.id`).
+All endpoints under `/api/applications` require authentication (`applytrack_token` HTTP-only cookie or `Authorization: Bearer <token>`), validate CSRF origins on cookie-authenticated mutations, are rate-limited (`120` requests / `15` min), and are strictly scoped to the authenticated user (`req.user.id`).
 
 - **`POST /api/applications`** — Creates an application (`201 Created`).
   - Body: `{ company, role, jobType, location?, jobUrl?, status?, applicationDate?, deadline?, notes? }`
@@ -159,6 +164,13 @@ All endpoints under `/api/applications` require authentication (`applytrack_toke
   - Rejects `userId` or unknown keys (`400`).
 - **`GET /api/applications`** — Lists applications owned by the authenticated user (`200 OK`) with `{ applications, pagination }`.
   - Query params: `search` (matches `company` or `role`), `status`, `jobType`, `page` (default `1`, max `1000`), `limit` (default `10`, max `100`), `sortBy` (`createdAt | updatedAt | applicationDate | deadline | company | role | status`), `sortOrder` (`asc | desc`).
+- **`GET /api/applications/export`** — Downloads all matching applications owned by the authenticated user as an RFC 4180 CSV file (`200 OK`).
+  - **Authentication & Security:** Requires valid JWT (`applytrack_token` cookie or `Authorization: Bearer <token>`), strictly scoped to `req.user.id`; rejects client-supplied `userId` or unknown query params (`400`), never exposes internal DB fields or other users' records, and neutralizes spreadsheet formula injection (prepending `'` to values beginning with `=`, `+`, `-`, `@`, `\t`, `\r`, or any leading whitespace/control characters followed by `=`, `+`, `-`, `@`).
+  - **Supported Filters & Sorting:** Reuses `search`, `status`, `jobType`, `sortBy`, and `sortOrder` (`asc | desc`, deterministic `_id: -1` tie-breaker); returns all matching records across all pages.
+  - **CSV Columns (in order):** `Company`, `Job Role`, `Job Type`, `Location`, `Job URL`, `Application Status`, `Applied Date`, `Deadline`, `Notes`, `Created At`, `Updated At`.
+  - **Response Headers:** `Content-Type: text/csv; charset=utf-8` and `Content-Disposition: attachment; filename="applytrack-applications.csv"`.
+  - **Empty Export:** Returns `200 OK` with a valid CSV containing only the header row when zero matching records exist.
+  - **Error Responses:** `400` (invalid/unknown query parameters), `401` (unauthenticated), `429` (rate limit), `503` (database unavailable).
 - **`GET /api/applications/:id`** — Returns a single owned application (`200 OK`), `400` on invalid ObjectId, `404` if missing or owned by another user.
 - **`PATCH /api/applications/:id`** — Partially updates allowed application fields (`200 OK`), `400` on invalid ObjectId/body or empty update, `404` if missing or owned by another user.
 - **`DELETE /api/applications/:id`** — Deletes an owned application and cascades deletion to its associated user-owned interviews (`200 OK`), `400` on invalid ObjectId, `404` if missing or owned by another user.
@@ -254,8 +266,24 @@ All endpoints under `/api/interviews` require authentication (`applytrack_token`
 
 - **Error Responses:** `400` (invalid or unknown query parameters), `401` (unauthenticated), `429` (rate limit), `503` (database unavailable)
 
+### Profile & Account Management (Phase 3 — Module 4)
+
+- **`GET /api/auth/me`** — Canonical profile read endpoint (documented above under Authentication).
+- **`PATCH /api/profile`** — Updates the authenticated user's `name` and/or `themePreference` (`system | light | dark`, default `system`).
+  - **Authentication:** Required (`applytrack_token` HTTP-only cookie or `Authorization: Bearer <token>`)
+  - **CSRF / Rate Limit:** Enforces fail-closed CSRF origin/referer validation for cookie-bearing requests and general API rate limit (`120` requests / `15` min).
+  - **Request Body:** `{ name?, themePreference? }` (at least one field required; rejects `email`, `passwordHash`, `tokenVersion`, or unknown keys with `400`).
+  - **Success Response (`200 OK`):** `{ success: true, message: "Profile updated successfully", data: { user } }` (never includes `passwordHash` or `tokenVersion`).
+  - **Error Responses:** `400`, `401`, `403` (CSRF), `429`, `503`.
+- **`PATCH /api/auth/password`** — Verifies `currentPassword`, enforces the 72 UTF-8 byte bcrypt ceiling on `newPassword` (without breaking legacy password verification), performs an atomic compare-and-swap update on `passwordHash` and `tokenVersion`, revokes all previously issued JWTs (cookie and Bearer), and delivers the rotated JWT cleanly per auth mode:
+  - **Cookie-authenticated requests:** Rotates the HTTP-only `applytrack_token` cookie (`data: { user }` — no `token` in JSON).
+  - **Bearer-only requests:** Returns the newly rotated Bearer token in the JSON response (`data: { user, token }`) with no cookie set.
+  - **Authentication & Rate Limit:** Required (`applytrack_token` cookie or `Authorization: Bearer <token>`), fail-closed CSRF-protected for cookies, general auth limiter (`20` / `15` min) + dedicated per-user/IP password-change limiter (`5` / `15` min).
+  - **Request Body:** `{ currentPassword, newPassword }` (`newPassword` min `8` chars, max `72` UTF-8 bytes, must differ from `currentPassword`; rejects unknown keys with `400`).
+  - **Error Responses:** `400`, `401` (unauthenticated, conflicting/revoked token, or incorrect `currentPassword`), `403` (CSRF), `409` (concurrent password update conflict), `429`, `503`.
+
 ---
 
-## 3. Planned Endpoints (Phase 4+ — Not Yet Implemented)
+## 3. Planned Endpoints (Phase 4)
 
-- Profile preferences and CSV export endpoints (P2)
+- React UI integration (`client/`) — Phase 4

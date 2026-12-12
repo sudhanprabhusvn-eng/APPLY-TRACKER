@@ -2,6 +2,7 @@ import { runInTransaction } from '../config/db.js';
 import Application from '../models/Application.js';
 import Interview from '../models/Interview.js';
 import { AppError } from '../utils/AppError.js';
+import { buildCsvDocument } from '../utils/csv.js';
 import { clampInt, escapeRegex } from '../utils/queryHelpers.js';
 
 const ALLOWED_APPLICATION_FIELDS = [
@@ -78,6 +79,45 @@ export async function createApplication(userId, payload, deps = {}) {
   };
 }
 
+export const APPLICATION_CSV_HEADERS = [
+  'Company',
+  'Job Role',
+  'Job Type',
+  'Location',
+  'Job URL',
+  'Application Status',
+  'Applied Date',
+  'Deadline',
+  'Notes',
+  'Created At',
+  'Updated At',
+];
+
+function buildApplicationFilter(userId, query = {}) {
+  const filter = { userId };
+
+  if (query.status) {
+    filter.status = query.status;
+  }
+
+  if (query.jobType) {
+    filter.jobType = query.jobType;
+  }
+
+  if (query.search) {
+    const pattern = new RegExp(escapeRegex(query.search), 'i');
+    filter.$or = [{ company: pattern }, { role: pattern }];
+  }
+
+  return filter;
+}
+
+function buildApplicationSort(query = {}) {
+  const sortBy = ALLOWED_SORT_FIELDS.has(query.sortBy) ? query.sortBy : 'createdAt';
+  const sortOrder = query.sortOrder === 'asc' ? 1 : -1;
+  return { [sortBy]: sortOrder, _id: -1 };
+}
+
 /**
  * Lists paginated, filtered, sorted, and searched applications owned by the user.
  * @param {string} userId
@@ -97,26 +137,9 @@ export async function listApplications(userId, query = {}, deps = {}) {
 
   const page = clampInt(query.page, 1, 1, 1000);
   const limit = clampInt(query.limit, 10, 1, 100);
-  const sortBy = ALLOWED_SORT_FIELDS.has(query.sortBy) ? query.sortBy : 'createdAt';
-  const sortOrder = query.sortOrder === 'asc' ? 1 : -1;
-
-  const filter = { userId };
-
-  if (query.status) {
-    filter.status = query.status;
-  }
-
-  if (query.jobType) {
-    filter.jobType = query.jobType;
-  }
-
-  if (query.search) {
-    const pattern = new RegExp(escapeRegex(query.search), 'i');
-    filter.$or = [{ company: pattern }, { role: pattern }];
-  }
-
+  const filter = buildApplicationFilter(userId, query);
   const skip = (page - 1) * limit;
-  const sort = { [sortBy]: sortOrder, _id: -1 };
+  const sort = buildApplicationSort(query);
 
   const [docs, total] = await Promise.all([
     ApplicationModel.find(filter).sort(sort).skip(skip).limit(limit),
@@ -136,6 +159,44 @@ export async function listApplications(userId, query = {}, deps = {}) {
       hasPrevPage: page > 1,
     },
   };
+}
+
+/**
+ * Exports all filtered & deterministically sorted applications owned by the user as CSV.
+ * @param {string} userId
+ * @param {{
+ *   search?: string,
+ *   status?: string,
+ *   jobType?: string,
+ *   sortBy?: string,
+ *   sortOrder?: 'asc' | 'desc'
+ * }} [query]
+ * @param {{ ApplicationModel?: typeof Application }} [deps]
+ * @returns {Promise<string>}
+ */
+export async function exportApplicationsCsv(userId, query = {}, deps = {}) {
+  const ApplicationModel = deps.ApplicationModel ?? Application;
+  const filter = buildApplicationFilter(userId, query);
+  const sort = buildApplicationSort(query);
+
+  const dbQuery = ApplicationModel.find(filter).sort(sort);
+  const docs = typeof dbQuery?.lean === 'function' ? await dbQuery.lean() : await dbQuery;
+
+  const rows = (docs ?? []).map((doc) => [
+    doc.company,
+    doc.role,
+    doc.jobType,
+    doc.location ?? '',
+    doc.jobUrl ?? '',
+    doc.status,
+    doc.applicationDate,
+    doc.deadline ?? null,
+    doc.notes ?? '',
+    doc.createdAt,
+    doc.updatedAt,
+  ]);
+
+  return buildCsvDocument(APPLICATION_CSV_HEADERS, rows);
 }
 
 /**

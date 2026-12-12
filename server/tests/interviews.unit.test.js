@@ -731,6 +731,7 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
         headers: {
           'Content-Type': 'application/json',
           Cookie: `applytrack_token=${tokenA}`,
+          Origin: 'http://localhost:5173',
         },
         body: JSON.stringify(badBody),
       });
@@ -759,6 +760,7 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
       headers: {
         'Content-Type': 'application/json',
         Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
       },
       body: JSON.stringify({
         applicationId: appB1,
@@ -774,6 +776,7 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
       headers: {
         'Content-Type': 'application/json',
         Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
       },
       body: JSON.stringify({
         applicationId: appA1,
@@ -812,6 +815,7 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
           headers: {
             'Content-Type': 'application/json',
             Cookie: `applytrack_token=${tokenB}`,
+            Origin: 'http://localhost:5173',
           },
           body: JSON.stringify({ status: 'Cancelled' }),
         })
@@ -822,7 +826,10 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
       (
         await fetch(`${baseUrl}/api/interviews/${interviewId}`, {
           method: 'DELETE',
-          headers: { Cookie: `applytrack_token=${tokenB}` },
+          headers: {
+            Cookie: `applytrack_token=${tokenB}`,
+            Origin: 'http://localhost:5173',
+          },
         })
       ).status,
       404
@@ -845,6 +852,7 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
           headers: {
             'Content-Type': 'application/json',
             Cookie: `applytrack_token=${tokenA}`,
+            Origin: 'http://localhost:5173',
           },
           body: JSON.stringify({ status: 'Completed' }),
         })
@@ -859,6 +867,7 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
           headers: {
             'Content-Type': 'application/json',
             Cookie: `applytrack_token=${tokenA}`,
+            Origin: 'http://localhost:5173',
           },
           body: JSON.stringify({}),
         })
@@ -872,6 +881,7 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
         headers: {
           'Content-Type': 'application/json',
           Cookie: `applytrack_token=${tokenA}`,
+          Origin: 'http://localhost:5173',
         },
         body: JSON.stringify({ interviewDate: badPatchDate }),
       });
@@ -886,6 +896,7 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
           headers: {
             'Content-Type': 'application/json',
             Cookie: `applytrack_token=${tokenA}`,
+            Origin: 'http://localhost:5173',
           },
           body: JSON.stringify({ applicationId: appB1 }),
         })
@@ -899,6 +910,7 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
       headers: {
         'Content-Type': 'application/json',
         Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
       },
       body: JSON.stringify({
         applicationId: appA2,
@@ -928,6 +940,7 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
       headers: {
         'Content-Type': 'application/json',
         Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
       },
       body: JSON.stringify({
         interviewDate: '0050-06-15T12:00:00-05:00',
@@ -943,7 +956,10 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
       (
         await fetch(`${baseUrl}/api/interviews/${interviewId}`, {
           method: 'DELETE',
-          headers: { Cookie: `applytrack_token=${tokenA}` },
+          headers: {
+            Cookie: `applytrack_token=${tokenA}`,
+            Origin: 'http://localhost:5173',
+          },
         })
       ).status,
       200
@@ -952,7 +968,10 @@ test('HTTP interview routes enforce auth, CSRF, ObjectId validation, strict inpu
       (
         await fetch(`${baseUrl}/api/interviews/${interviewId}`, {
           method: 'DELETE',
-          headers: { Cookie: `applytrack_token=${tokenA}` },
+          headers: {
+            Cookie: `applytrack_token=${tokenA}`,
+            Origin: 'http://localhost:5173',
+          },
         })
       ).status,
       404

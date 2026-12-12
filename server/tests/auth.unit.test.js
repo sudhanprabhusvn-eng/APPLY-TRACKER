@@ -11,7 +11,7 @@ import { createAuthRateLimiter } from '../src/middleware/rateLimiters.js';
 import { validateRequest } from '../src/middleware/validateRequest.js';
 import User from '../src/models/User.js';
 import { createAuthRoutes } from '../src/routes/authRoutes.js';
-import { loginUser, registerUser } from '../src/services/authService.js';
+import { loginUser, logoutUser, registerUser } from '../src/services/authService.js';
 import { AUTH_COOKIE_NAME, getAuthCookieOptions, parseDurationToMs } from '../src/utils/cookies.js';
 import { signAccessToken, verifyAccessToken } from '../src/utils/jwt.js';
 import { loginSchema, registerSchema } from '../src/validators/authValidators.js';
@@ -36,9 +36,24 @@ function buildCookieTestApp(storedUsers) {
     findById(id) {
       return storedUsers.find((u) => String(u._id) === String(id)) ?? null;
     },
+    async findOneAndUpdate({ _id }, update) {
+      const idx = storedUsers.findIndex((u) => String(u._id) === String(_id));
+      if (idx === -1) return null;
+      const next = { ...storedUsers[idx] };
+      if (update?.$set) Object.assign(next, update.$set);
+      if (update?.$inc) {
+        for (const [k, delta] of Object.entries(update.$inc)) {
+          next[k] = (next[k] ?? 0) + delta;
+        }
+      }
+      storedUsers[idx] = next;
+      return next;
+    },
     async create(doc) {
       const created = {
         _id: `65f00000000000000000000${storedUsers.length + 1}`,
+        themePreference: 'system',
+        tokenVersion: 0,
         ...doc,
         createdAt: new Date('2026-01-01T00:00:00Z'),
         updatedAt: new Date('2026-01-01T00:00:00Z'),
@@ -57,12 +72,14 @@ function buildCookieTestApp(storedUsers) {
       return promise;
     },
     findById: mockUserModel.findById,
+    findOneAndUpdate: mockUserModel.findOneAndUpdate,
     create: mockUserModel.create,
   };
 
   const controller = createAuthController({
     registerFn: (input) => registerUser(input, { UserModel: modelWithSelect }),
     loginFn: (input) => loginUser(input, { UserModel: modelWithSelect }),
+    logoutFn: (uid) => logoutUser(uid, { UserModel: modelWithSelect }),
   });
 
   const authGuard = createAuthenticateMiddleware({ UserModel: modelWithSelect });
@@ -113,6 +130,18 @@ test('JWT utility requires JWT_SECRET and round-trips tokens when configured', (
     const decoded = verifyAccessToken(token);
     assert.equal(decoded.sub, 'user-123');
     assert.equal(decoded.email, 'student@applytrack.dev');
+
+    // F10: Production enforces >= 32-char JWT_SECRET while dev permits shorter secrets
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    process.env.JWT_SECRET = 'short-prod-secret';
+    assert.throws(
+      () => signAccessToken({ sub: 'u1', email: 'a@b.com' }),
+      /at least 32 characters/
+    );
+    process.env.JWT_SECRET = 'test-secret-for-unit-verification-only-32chars';
+    assert.equal(typeof signAccessToken({ sub: 'u1', email: 'a@b.com' }), 'string');
+    process.env.NODE_ENV = prevEnv;
   } finally {
     if (previousSecret === undefined) {
       delete process.env.JWT_SECRET;
@@ -165,6 +194,32 @@ test('Zod registerSchema and loginSchema normalize valid inputs and reject unexp
     password: 'short',
   });
   assert.equal(shortPassword.success, false);
+
+  // F7: 72-byte UTF-8 bcrypt ceiling enforced on registration (18 * 4 = 72 ok, 19 * 4 = 76 rejected)
+  assert.equal(
+    registerSchema.safeParse({
+      name: 'Aarav',
+      email: 'aarav@example.com',
+      password: '🔐'.repeat(18),
+    }).success,
+    true
+  );
+  assert.equal(
+    registerSchema.safeParse({
+      name: 'Aarav',
+      email: 'aarav@example.com',
+      password: '🔐'.repeat(19),
+    }).success,
+    false
+  );
+  // Legacy >72-byte login passwords remain accepted for verification
+  assert.equal(
+    loginSchema.safeParse({
+      email: 'aarav@example.com',
+      password: 'a'.repeat(80),
+    }).success,
+    true
+  );
 
   const invalidLogin = loginSchema.safeParse({
     email: 'not-an-email',
@@ -446,7 +501,34 @@ test('HTTP cookie auth flow: login cookie issuance, /me verification (valid/miss
     });
     assert.equal(bearerRes.status, 200);
 
-    // 9. CSRF check blocks cross-origin and opaque Origin: null cookie-bearing POST requests
+    // 8b. F2: Dual conflicting Cookie + Authorization Bearer rejected -> 401
+    const dualRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: {
+        Cookie: cookiePair,
+        Authorization: `Bearer ${tokenValue}`,
+      },
+    });
+    assert.equal(dualRes.status, 401);
+
+    // 9. F4: CSRF fail-closed blocks missing Origin+Referer, cross-origin, empty Origin, and opaque origins
+    const missingOriginBlocked = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookiePair,
+      },
+    });
+    assert.equal(missingOriginBlocked.status, 403);
+
+    const emptyOriginBlocked = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookiePair,
+        Origin: '',
+        Referer: 'http://localhost:5173/dashboard',
+      },
+    });
+    assert.equal(emptyOriginBlocked.status, 403);
+
     const csrfBlockedRes = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
       headers: {
@@ -474,11 +556,53 @@ test('HTTP cookie auth flow: login cookie issuance, /me verification (valid/miss
     });
     assert.equal(fileOriginBlockedRes.status, 403);
 
-    // 10. Logout clears cookie with matching attributes and returns 200
-    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+    // Malformed CLIENT_URL must also fail closed rather than allowing cross-site origins
+    const prevClientUrl = process.env.CLIENT_URL;
+    process.env.CLIENT_URL = 'not-a-valid-url';
+    try {
+      const badClientUrlBlocked = await fetch(`${baseUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookiePair,
+          Origin: 'http://localhost:5173',
+        },
+      });
+      assert.equal(badClientUrlBlocked.status, 403);
+    } finally {
+      if (prevClientUrl === undefined) {
+        delete process.env.CLIENT_URL;
+      } else {
+        process.env.CLIENT_URL = prevClientUrl;
+      }
+    }
+
+    // Valid Referer fallback when Origin is absent succeeds
+    const validRefererLogout = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
       headers: {
         Cookie: cookiePair,
+        Referer: 'http://localhost:5173/dashboard',
+      },
+    });
+    assert.equal(validRefererLogout.status, 200);
+
+    // Re-login to test Origin-based logout + global tokenVersion revocation
+    const reloginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'ananya@example.com',
+        password: 'StrongPassword123',
+      }),
+    });
+    const freshCookie = reloginRes.headers.get('set-cookie').split(';')[0];
+    const freshBearer = freshCookie.slice(AUTH_COOKIE_NAME.length + 1);
+
+    // 10. Logout clears cookie with matching attributes, returns 200, and revokes Bearer & cookie tokens
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Cookie: freshCookie,
         Origin: 'http://localhost:5173',
       },
     });
@@ -494,6 +618,24 @@ test('HTTP cookie auth flow: login cookie issuance, /me verification (valid/miss
     assert.match(clearCookieHeader, /HttpOnly/i);
     assert.match(clearCookieHeader, /SameSite=Lax/i);
     assert.match(clearCookieHeader, /Path=\//i);
+
+    // F6: Both cookie and Bearer token issued prior to logout are revoked -> 401
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/auth/me`, {
+          headers: { Cookie: freshCookie },
+        })
+      ).status,
+      401
+    );
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/auth/me`, {
+          headers: { Authorization: `Bearer ${freshBearer}` },
+        })
+      ).status,
+      401
+    );
 
     // 11. Deleted user with otherwise valid token -> 401
     users.length = 0;

@@ -90,7 +90,11 @@ test(
       // 2. Create two applications for User A and one for User B
       const appA1Res = await fetch(`${baseUrl}/api/applications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           company: 'Frigga Cloud',
           role: 'Software Developer Intern',
@@ -103,7 +107,11 @@ test(
 
       const appA2Res = await fetch(`${baseUrl}/api/applications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           company: 'Nimbus Tech',
           role: 'Backend Engineer',
@@ -116,7 +124,11 @@ test(
 
       const appB1Res = await fetch(`${baseUrl}/api/applications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: userB.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userB.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           company: 'Other Corp',
           role: 'QA Intern',
@@ -131,7 +143,11 @@ test(
         (
           await fetch(`${baseUrl}/api/interviews`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: userA.cookie,
+              Origin: 'http://localhost:5173',
+            },
             body: JSON.stringify({
               applicationId: appB1Id,
               round: 'Cross-user Attempt',
@@ -145,7 +161,11 @@ test(
         (
           await fetch(`${baseUrl}/api/interviews`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: userA.cookie,
+              Origin: 'http://localhost:5173',
+            },
             body: JSON.stringify({
               applicationId: '65f100000000000000009999',
               round: 'Missing App',
@@ -196,7 +216,11 @@ test(
       for (const payload of seedInterviews) {
         const res = await fetch(`${baseUrl}/api/interviews`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: userA.cookie,
+            Origin: 'http://localhost:5173',
+          },
           body: JSON.stringify(payload),
         });
         assert.equal(res.status, 201);
@@ -207,7 +231,11 @@ test(
 
       const userBIntRes = await fetch(`${baseUrl}/api/interviews`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: userB.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userB.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           applicationId: appB1Id,
           round: 'User B Screening',
@@ -230,7 +258,11 @@ test(
           (
             await fetch(`${baseUrl}/api/interviews`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+              headers: {
+                'Content-Type': 'application/json',
+                Cookie: userA.cookie,
+                Origin: 'http://localhost:5173',
+              },
               body: JSON.stringify({
                 applicationId: appA1Id,
                 round: 'Bad Date',
@@ -311,7 +343,11 @@ test(
         (
           await fetch(`${baseUrl}/api/interviews/${targetInterviewId}`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', Cookie: userB.cookie },
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: userB.cookie,
+              Origin: 'http://localhost:5173',
+            },
             body: JSON.stringify({ status: 'Cancelled' }),
           })
         ).status,
@@ -321,7 +357,7 @@ test(
         (
           await fetch(`${baseUrl}/api/interviews/${targetInterviewId}`, {
             method: 'DELETE',
-            headers: { Cookie: userB.cookie },
+            headers: { Cookie: userB.cookie, Origin: 'http://localhost:5173' },
           })
         ).status,
         404
@@ -334,7 +370,11 @@ test(
         (
           await fetch(`${baseUrl}/api/interviews/${targetInterviewId}`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: userA.cookie,
+              Origin: 'http://localhost:5173',
+            },
             body: JSON.stringify({}),
           })
         ).status,
@@ -346,7 +386,11 @@ test(
           (
             await fetch(`${baseUrl}/api/interviews/${targetInterviewId}`, {
               method: 'PATCH',
-              headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+              headers: {
+                'Content-Type': 'application/json',
+                Cookie: userA.cookie,
+                Origin: 'http://localhost:5173',
+              },
               body: JSON.stringify({ interviewDate: badPatchDate }),
             })
           ).status,
@@ -359,7 +403,11 @@ test(
         (
           await fetch(`${baseUrl}/api/interviews/${targetInterviewId}`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: userA.cookie,
+              Origin: 'http://localhost:5173',
+            },
             body: JSON.stringify({ applicationId: appB1Id }),
           })
         ).status,
@@ -369,7 +417,11 @@ test(
       // Reassign targetInterviewId temporarily to appA2 with timezone offset, then reassign back to appA1
       const reassignRes = await fetch(`${baseUrl}/api/interviews/${targetInterviewId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           applicationId: appA2Id,
           interviewDate: '2026-12-20T10:30:00+05:30',
@@ -392,7 +444,11 @@ test(
 
       const patchRes = await fetch(`${baseUrl}/api/interviews/${targetInterviewId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           applicationId: appA1Id,
           interviewDate: '2030-01-10T10:00:00Z',
@@ -411,7 +467,7 @@ test(
         `${baseUrl}/api/interviews/${createdInterviewIds[3]}`,
         {
           method: 'DELETE',
-          headers: { Cookie: userA.cookie },
+          headers: { Cookie: userA.cookie, Origin: 'http://localhost:5173' },
         }
       );
       assert.equal(deleteIntRes.status, 200);
@@ -443,7 +499,7 @@ test(
       // 11. Cascade delete: deleting appA1 removes its 3 interviews without touching User B's interview
       const deleteAppRes = await fetch(`${baseUrl}/api/applications/${appA1Id}`, {
         method: 'DELETE',
-        headers: { Cookie: userA.cookie },
+        headers: { Cookie: userA.cookie, Origin: 'http://localhost:5173' },
       });
       assert.equal(deleteAppRes.status, 200);
       const deleteAppJson = await deleteAppRes.json();
@@ -454,7 +510,11 @@ test(
       const [concurrentCreate, concurrentDelete] = await Promise.all([
         fetch(`${baseUrl}/api/interviews`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: userA.cookie,
+            Origin: 'http://localhost:5173',
+          },
           body: JSON.stringify({
             applicationId: appA2Id,
             round: 'Concurrent Round',
@@ -463,7 +523,7 @@ test(
         }),
         fetch(`${baseUrl}/api/applications/${appA2Id}`, {
           method: 'DELETE',
-          headers: { Cookie: userA.cookie },
+          headers: { Cookie: userA.cookie, Origin: 'http://localhost:5173' },
         }),
       ]);
       assert.ok([200, 409].includes(concurrentDelete.status));
@@ -493,7 +553,7 @@ test(
         }
         const cleanupDelete = await fetch(`${baseUrl}/api/applications/${appA2Id}`, {
           method: 'DELETE',
-          headers: { Cookie: userA.cookie },
+          headers: { Cookie: userA.cookie, Origin: 'http://localhost:5173' },
         });
         assert.equal(cleanupDelete.status, 200);
         assert.equal(await Application.findById(appA2Id), null);
@@ -503,7 +563,11 @@ test(
       // 13. Live concurrency invariant: concurrent PATCH reassignment vs deleteApplication(appA3) leaves zero orphans
       const appA3Res = await fetch(`${baseUrl}/api/applications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           company: 'Concurrent Target',
           role: 'Intern',
@@ -515,7 +579,11 @@ test(
 
       const appA4Res = await fetch(`${baseUrl}/api/applications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           company: 'Concurrent Source',
           role: 'Intern',
@@ -527,7 +595,11 @@ test(
 
       const movableIntRes = await fetch(`${baseUrl}/api/interviews`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           applicationId: appA4Id,
           round: 'Movable Round',
@@ -540,12 +612,16 @@ test(
       const [concurrentReassign, concurrentDeleteTarget] = await Promise.all([
         fetch(`${baseUrl}/api/interviews/${movableIntId}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: userA.cookie,
+            Origin: 'http://localhost:5173',
+          },
           body: JSON.stringify({ applicationId: appA3Id }),
         }),
         fetch(`${baseUrl}/api/applications/${appA3Id}`, {
           method: 'DELETE',
-          headers: { Cookie: userA.cookie },
+          headers: { Cookie: userA.cookie, Origin: 'http://localhost:5173' },
         }),
       ]);
       assert.ok([200, 409].includes(concurrentDeleteTarget.status));
@@ -577,7 +653,7 @@ test(
         }
         const cleanupTargetDelete = await fetch(`${baseUrl}/api/applications/${appA3Id}`, {
           method: 'DELETE',
-          headers: { Cookie: userA.cookie },
+          headers: { Cookie: userA.cookie, Origin: 'http://localhost:5173' },
         });
         assert.equal(cleanupTargetDelete.status, 200);
         assert.equal(await Application.findById(appA3Id), null);
@@ -587,7 +663,7 @@ test(
       // Clean up movable interview / source application
       await fetch(`${baseUrl}/api/applications/${appA4Id}`, {
         method: 'DELETE',
-        headers: { Cookie: userA.cookie },
+        headers: { Cookie: userA.cookie, Origin: 'http://localhost:5173' },
       });
 
       // 14. 20x repeated live Atlas concurrency stress: createInterview vs deleteApplication

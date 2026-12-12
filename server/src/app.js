@@ -7,8 +7,20 @@ import applicationRoutes from './routes/applicationRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import healthRoutes from './routes/healthRoutes.js';
 import interviewRoutes from './routes/interviewRoutes.js';
+import profileRoutes from './routes/profileRoutes.js';
 
 const app = express();
+
+function resolveTrustProxySetting(rawValue) {
+  if (!rawValue) return false;
+  const normalized = String(rawValue).trim().toLowerCase();
+  if (normalized === 'false' || normalized === '0') return false;
+  if (/^\d+$/.test(normalized)) return Number(normalized);
+  if (normalized === 'loopback') return 'loopback';
+  return false;
+}
+
+app.set('trust proxy', resolveTrustProxySetting(process.env.TRUST_PROXY));
 
 const allowedOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
 
@@ -24,6 +36,7 @@ app.use(express.json({ limit: '16kb' }));
 
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/profile', profileRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/interviews', interviewRoutes);
 app.use('/api/analytics', analyticsRoutes);

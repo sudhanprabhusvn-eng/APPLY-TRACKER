@@ -2,8 +2,11 @@ import mongoose from 'mongoose';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export const THEME_PREFERENCES = ['system', 'light', 'dark'];
+
 function sanitizeUserTransform(_doc, ret) {
   delete ret.passwordHash;
+  delete ret.tokenVersion;
   delete ret.__v;
   return ret;
 }
@@ -30,6 +33,20 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Password hash is required'],
       select: false,
+    },
+    themePreference: {
+      type: String,
+      enum: {
+        values: THEME_PREFERENCES,
+        message: `Theme preference must be one of: ${THEME_PREFERENCES.join(', ')}`,
+      },
+      required: true,
+      default: 'system',
+    },
+    tokenVersion: {
+      type: Number,
+      required: true,
+      default: 0,
     },
   },
   {

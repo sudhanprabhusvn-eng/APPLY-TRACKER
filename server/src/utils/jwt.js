@@ -1,10 +1,21 @@
 import jwt from 'jsonwebtoken';
 import { AppError } from './AppError.js';
 
+export const MIN_PRODUCTION_JWT_SECRET_LENGTH = 32;
+
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET?.trim();
   if (!secret) {
     throw new AppError('JWT authentication is not configured on the server.', 500);
+  }
+  if (
+    process.env.NODE_ENV === 'production' &&
+    secret.length < MIN_PRODUCTION_JWT_SECRET_LENGTH
+  ) {
+    throw new AppError(
+      `JWT_SECRET must be at least ${MIN_PRODUCTION_JWT_SECRET_LENGTH} characters in production.`,
+      500
+    );
   }
   return secret;
 }

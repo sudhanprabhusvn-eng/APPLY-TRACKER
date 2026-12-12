@@ -9,15 +9,25 @@ import Application from './models/Application.js';
 import Interview from './models/Interview.js';
 import User from './models/User.js';
 
+import { MIN_PRODUCTION_JWT_SECRET_LENGTH } from './utils/jwt.js';
+
 const PORT = Number(process.env.PORT) || 5000;
 
 async function startServer() {
   const mongoUri = process.env.MONGODB_URI?.trim();
   const jwtSecret = process.env.JWT_SECRET?.trim();
 
-  if (process.env.NODE_ENV === 'production' && !jwtSecret) {
-    console.error('JWT_SECRET is required in production mode.');
-    process.exit(1);
+  if (process.env.NODE_ENV === 'production') {
+    if (!jwtSecret) {
+      console.error('JWT_SECRET is required in production mode.');
+      process.exit(1);
+    }
+    if (jwtSecret.length < MIN_PRODUCTION_JWT_SECRET_LENGTH) {
+      console.error(
+        `JWT_SECRET must be at least ${MIN_PRODUCTION_JWT_SECRET_LENGTH} characters in production mode.`
+      );
+      process.exit(1);
+    }
   } else if (!jwtSecret) {
     console.warn('JWT_SECRET is not set. Authentication token issuance and verification will fail until configured.');
   }

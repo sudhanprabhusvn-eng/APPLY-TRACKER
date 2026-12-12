@@ -83,7 +83,11 @@ test(
       // 2. Reject mass assignment & null/garbage date coercion
       const massAssignRes = await fetch(`${baseUrl}/api/applications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           company: 'Blocked Corp',
           role: 'Engineer',
@@ -95,7 +99,11 @@ test(
 
       const nullDateRes = await fetch(`${baseUrl}/api/applications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({
           company: 'Blocked Corp',
           role: 'Engineer',
@@ -146,7 +154,11 @@ test(
       for (const payload of seedPayloads) {
         const res = await fetch(`${baseUrl}/api/applications`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: userA.cookie,
+            Origin: 'http://localhost:5173',
+          },
           body: JSON.stringify(payload),
         });
         assert.equal(res.status, 201);
@@ -239,7 +251,11 @@ test(
 
       const putRes = await fetch(`${baseUrl}/api/applications/${targetId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({ status: 'Selected' }),
       });
       assert.equal(putRes.status, 404);
@@ -263,7 +279,11 @@ test(
         (
           await fetch(`${baseUrl}/api/applications/${targetId}`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', Cookie: userB.cookie },
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: userB.cookie,
+              Origin: 'http://localhost:5173',
+            },
             body: JSON.stringify({ status: 'Rejected' }),
           })
         ).status,
@@ -273,7 +293,7 @@ test(
         (
           await fetch(`${baseUrl}/api/applications/${targetId}`, {
             method: 'DELETE',
-            headers: { Cookie: userB.cookie },
+            headers: { Cookie: userB.cookie, Origin: 'http://localhost:5173' },
           })
         ).status,
         404
@@ -282,14 +302,22 @@ test(
       // 10. Empty PATCH rejected (400); valid PATCH updates & clears deadline via null
       const emptyPatchRes = await fetch(`${baseUrl}/api/applications/${targetId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({}),
       });
       assert.equal(emptyPatchRes.status, 400);
 
       const updateRes = await fetch(`${baseUrl}/api/applications/${targetId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Cookie: userA.cookie },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: userA.cookie,
+          Origin: 'http://localhost:5173',
+        },
         body: JSON.stringify({ status: 'Selected', deadline: null, notes: 'Offer received' }),
       });
       assert.equal(updateRes.status, 200);
@@ -309,7 +337,7 @@ test(
       // 11. Delete as User A & verify gone
       const deleteRes = await fetch(`${baseUrl}/api/applications/${targetId}`, {
         method: 'DELETE',
-        headers: { Cookie: userA.cookie },
+        headers: { Cookie: userA.cookie, Origin: 'http://localhost:5173' },
       });
       assert.equal(deleteRes.status, 200);
 

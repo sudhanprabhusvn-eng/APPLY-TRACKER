@@ -673,6 +673,7 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
       headers: {
         'Content-Type': 'application/json',
         Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
       },
       body: JSON.stringify({
         company: 'Acme',
@@ -701,6 +702,7 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
         headers: {
           'Content-Type': 'application/json',
           Cookie: `applytrack_token=${tokenA}`,
+          Origin: 'http://localhost:5173',
         },
         body: JSON.stringify(badBody),
       });
@@ -729,6 +731,7 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
       headers: {
         'Content-Type': 'application/json',
         Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
       },
       body: JSON.stringify({
         company: 'Frigga Cloud',
@@ -746,6 +749,7 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
       headers: {
         'Content-Type': 'application/json',
         Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
       },
       body: JSON.stringify({ status: 'Selected' }),
     });
@@ -757,6 +761,7 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
       headers: {
         'Content-Type': 'application/json',
         Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
       },
       body: JSON.stringify({}),
     });
@@ -773,6 +778,7 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
       headers: {
         'Content-Type': 'application/json',
         Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
       },
       body: JSON.stringify({ status: 'Interview' }),
     });
@@ -806,6 +812,7 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
           headers: {
             'Content-Type': 'application/json',
             Cookie: `applytrack_token=${tokenB}`,
+            Origin: 'http://localhost:5173',
           },
           body: JSON.stringify({ status: 'Rejected' }),
         })
@@ -816,7 +823,10 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
       (
         await fetch(`${baseUrl}/api/applications/${appId}`, {
           method: 'DELETE',
-          headers: { Cookie: `applytrack_token=${tokenB}` },
+          headers: {
+            Cookie: `applytrack_token=${tokenB}`,
+            Origin: 'http://localhost:5173',
+          },
         })
       ).status,
       404
@@ -831,6 +841,7 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
           headers: {
             'Content-Type': 'application/json',
             Cookie: `applytrack_token=${tokenA}`,
+            Origin: 'http://localhost:5173',
           },
           body: JSON.stringify({ status: 'Applied' }),
         })
@@ -841,7 +852,10 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
       (
         await fetch(`${baseUrl}/api/applications/${missingId}`, {
           method: 'DELETE',
-          headers: { Cookie: `applytrack_token=${tokenA}` },
+          headers: {
+            Cookie: `applytrack_token=${tokenA}`,
+            Origin: 'http://localhost:5173',
+          },
         })
       ).status,
       404
@@ -850,13 +864,19 @@ test('HTTP application routes enforce auth, Bearer/cookie, CSRF 403, PUT removal
     // 12. Owner delete + duplicate delete -> 200 then 404
     const ownerDelete = await fetch(`${baseUrl}/api/applications/${appId}`, {
       method: 'DELETE',
-      headers: { Cookie: `applytrack_token=${tokenA}` },
+      headers: {
+        Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
+      },
     });
     assert.equal(ownerDelete.status, 200);
 
     const dupDelete = await fetch(`${baseUrl}/api/applications/${appId}`, {
       method: 'DELETE',
-      headers: { Cookie: `applytrack_token=${tokenA}` },
+      headers: {
+        Cookie: `applytrack_token=${tokenA}`,
+        Origin: 'http://localhost:5173',
+      },
     });
     assert.equal(dupDelete.status, 404);
   } finally {

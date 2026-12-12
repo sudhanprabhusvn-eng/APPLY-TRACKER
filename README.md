@@ -4,17 +4,17 @@ Centralized Internship and Job Application Management System built with the MERN
 
 ## Current Phase
 
-**Phase 3 (Modules 1 & 2): Applications & Interviews API**
+**Phase 3 Complete (Modules 1–4): Backend API Complete**
 
-- **Frontend:** React + Vite + Tailwind CSS v4 temporary environment verification screen (Phase 1 foundation preserved)
-- **Backend:** Node.js + Express.js ES module REST API with MongoDB Atlas (`Users`, `Applications`, `Interviews`), Zod validation, `bcryptjs` hashing, rate limiting, Helmet, CORS (`credentials: true`), CSRF origin check, HTTP-only cookie JWT authentication, and transactional cascade deletion / parent coordination.
+- **Frontend:** React + Vite + Tailwind CSS v4 temporary environment verification screen (Phase 1 foundation preserved; full UI integration scheduled for Phase 4)
+- **Backend:** Node.js + Express.js ES module REST API with MongoDB Atlas (`Users`, `Applications`, `Interviews`), Zod validation, `bcryptjs` hashing (72 UTF-8 byte ceiling on new passwords), rate limiting (including per-user/IP password-change limiter), Helmet, CORS (`credentials: true`), fail-closed CSRF origin/referer verification, HTTP-only cookie + Bearer JWT authentication (`tokenVersion` session revocation & atomic CAS password rotation), Applications CRUD + filtering/pagination + CSV export, Interviews CRUD + filtering/pagination + transactional cascade delete, Dashboard Analytics (`/api/analytics`), and Profile/Account Management (`/api/profile`, `/api/auth/password`).
   - **MongoDB Topology Requirement:** Multi-document transactions require a **replica set** or **supported sharded cluster** (satisfied by **MongoDB Atlas**). When MongoDB is configured, startup (`verifyTransactionTopology`) checks topology via the `hello` command and fails closed if the deployment is standalone or if the `hello` check fails, without exposing credentials or connection strings (non-production startup without `MONGODB_URI` keeps `/api/health` active while DB-backed routes return `503`).
 
 ## Tech Stack
 
 - **Frontend:** React, Vite, JavaScript (ES Modules), Tailwind CSS v4 (`@tailwindcss/vite`), React Router, Axios
 - **Backend:** Node.js (>= 22.12), Express.js, Mongoose, Zod, `bcryptjs`, `jsonwebtoken`, `cookie-parser`, `express-rate-limit`, Helmet, CORS, `dotenv`
-- **Database:** MongoDB Atlas via Mongoose (`Users` implemented; `Applications` and `Interviews` planned)
+- **Database:** MongoDB Atlas via Mongoose (`Users`, `Applications`, `Interviews` implemented)
 
 ## Environment Setup
 
@@ -25,8 +25,9 @@ Centralized Internship and Job Application Management System built with the MERN
      - `NODE_ENV=development`
      - `CLIENT_URL=http://localhost:5173`
      - `MONGODB_URI=` *(MongoDB Atlas SRV connection string)*
-     - `JWT_SECRET=` *(random 32+ character secret)*
+     - `JWT_SECRET=` *(random 32+ character secret; enforced at `>= 32` chars in `production`)*
      - `JWT_EXPIRES_IN=7d`
+     - `TRUST_PROXY=false` *(optional; set to hop count such as `1` only behind a reverse proxy)*
 
 2. Install dependencies:
 
@@ -50,10 +51,10 @@ cd ApplyTrack\client
 npm run dev
 ```
 
-## Authentication Testing & Postman
+## API Testing & Postman
 
 - **Backend tests:**
-  - `npm run test:unit` — Unit, schema, validation, and mock-session transaction tests (no DB required)
+  - `npm run test:unit` — Unit, schema, validation, CSV escaping, security, and mock-session transaction tests (no DB required)
   - `npm run test:integration` — Live MongoDB Atlas integration & concurrency tests (requires `MONGODB_URI` and `JWT_SECRET`; set `REQUIRE_LIVE_DB_TESTS=true` in CI so missing credentials fail loudly instead of skipping)
   - `npm test` — Runs all unit and integration tests
 
@@ -62,12 +63,10 @@ cd ApplyTrack\server
 npm test
 ```
 
-- **Postman Collection:** Import [`docs/ApplyTrack_Auth.postman_collection.json`](docs/ApplyTrack_Auth.postman_collection.json).
-  1. Run **Health Check** (`GET /api/health`).
-  2. Run **Register User** (`POST /api/auth/register`).
-  3. Run **Login User** (`POST /api/auth/login`) — Postman stores the `applytrack_token` HTTP-only cookie in its cookie jar automatically (not exposed in JSON).
-  4. Run **Get Current User** (`GET /api/auth/me`) — uses the stored HTTP-only cookie.
-  5. Run **Logout User** (`POST /api/auth/logout`) — clears `applytrack_token`.
+- **Postman Collection:** Import [`docs/ApplyTrack_Auth.postman_collection.json`](docs/ApplyTrack_Auth.postman_collection.json) (covers Auth, Profile & Password Management, Applications CRUD/Filter/Pagination/CSV Export, Interviews CRUD/Filter/Pagination, and Dashboard Analytics).
+  - Uses collection variables (`baseUrl`, `clientUrl`, `bearerToken`, `userEmail`, `userPassword`, `newPassword`, `applicationId`, `interviewId`) with no hardcoded secrets.
+  - Cookie-authenticated mutating requests include `Origin: {{clientUrl}}` to satisfy fail-closed CSRF verification (or remove the cookie and use `Authorization: Bearer {{bearerToken}}`; do not send both simultaneously).
+  - Run **Register User** → **Login User** (`applytrack_token` cookie stored in Postman cookie jar) → **Get Current User** (`GET /api/auth/me`) → **Profile**, **Applications**, **Interviews**, **Analytics**, and **Logout** (`POST /api/auth/logout`, which revokes active sessions via `tokenVersion`).
 
 ## Documentation
 

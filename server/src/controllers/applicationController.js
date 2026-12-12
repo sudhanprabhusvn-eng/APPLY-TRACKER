@@ -1,6 +1,7 @@
 import {
   createApplication,
   deleteApplication,
+  exportApplicationsCsv,
   getApplicationById,
   listApplications,
   updateApplication,
@@ -11,6 +12,7 @@ import {
  * @param {{
  *   createFn?: typeof createApplication,
  *   listFn?: typeof listApplications,
+ *   exportFn?: typeof exportApplicationsCsv,
  *   getByIdFn?: typeof getApplicationById,
  *   updateFn?: typeof updateApplication,
  *   deleteFn?: typeof deleteApplication
@@ -19,6 +21,7 @@ import {
 export function createApplicationController(deps = {}) {
   const createFn = deps.createFn ?? createApplication;
   const listFn = deps.listFn ?? listApplications;
+  const exportFn = deps.exportFn ?? exportApplicationsCsv;
   const getByIdFn = deps.getByIdFn ?? getApplicationById;
   const updateFn = deps.updateFn ?? updateApplication;
   const deleteFn = deps.deleteFn ?? deleteApplication;
@@ -86,9 +89,24 @@ export function createApplicationController(deps = {}) {
     }
   }
 
+  async function exportCsv(req, res, next) {
+    try {
+      const csvContent = await exportFn(req.user.id, req.validatedQuery);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="applytrack-applications.csv"'
+      );
+      return res.status(200).send(csvContent);
+    } catch (error) {
+      return next(error);
+    }
+  }
+
   return {
     create,
     list,
+    exportCsv,
     getById,
     update,
     remove,
@@ -97,4 +115,4 @@ export function createApplicationController(deps = {}) {
 
 const defaultController = createApplicationController();
 
-export const { create, list, getById, update, remove } = defaultController;
+export const { create, list, exportCsv, getById, update, remove } = defaultController;

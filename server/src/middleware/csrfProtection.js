@@ -15,9 +15,10 @@ function normalizeOrigin(value) {
 }
 
 /**
- * Verifies Origin/Referer on cookie-authenticated state-changing requests
- * to defend against cross-site request forgery alongside SameSite=Lax cookies.
- * Explicitly blocks opaque origins such as `Origin: null` or `file://`.
+ * Fail-closed CSRF verification on cookie-authenticated state-changing requests.
+ * Checks Origin (preferred) or Referer against CLIENT_URL, rejecting missing headers,
+ * mismatched origins, and opaque origins (`Origin: null`, `file://`).
+ * Bearer-only API requests without an auth cookie pass through.
  * @param {import('express').Request} req
  * @param {import('express').Response} res
  * @param {import('express').NextFunction} next
@@ -32,15 +33,21 @@ export function csrfProtection(req, res, next) {
     return next();
   }
 
-  const rawHeader = req.get('origin') ?? req.get('referer');
-  if (rawHeader === undefined) {
-    return next();
+  const originHeader = req.get('origin');
+  const refererHeader = req.get('referer');
+  const rawHeader = originHeader !== undefined ? originHeader : refererHeader;
+
+  if (!rawHeader) {
+    return res.status(403).json({
+      success: false,
+      message: 'Cross-site request blocked',
+    });
   }
 
   const requestOrigin = normalizeOrigin(rawHeader);
   const allowedOrigin = normalizeOrigin(process.env.CLIENT_URL || 'http://localhost:5173');
 
-  if (!requestOrigin || (allowedOrigin && requestOrigin !== allowedOrigin)) {
+  if (!requestOrigin || !allowedOrigin || requestOrigin !== allowedOrigin) {
     return res.status(403).json({
       success: false,
       message: 'Cross-site request blocked',

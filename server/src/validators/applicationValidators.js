@@ -104,32 +104,44 @@ export const updateApplicationSchema = z
     message: 'At least one field must be provided for update',
   });
 
+const sharedFilterAndSortFields = {
+  search: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .trim()
+      .max(120, 'Search term must be at most 120 characters')
+      .optional()
+  ),
+  status: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .enum(APPLICATION_STATUSES, {
+        error: `Status filter must be one of: ${APPLICATION_STATUSES.join(', ')}`,
+      })
+      .optional()
+  ),
+  jobType: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .enum(JOB_TYPES, {
+        error: `Job type filter must be one of: ${JOB_TYPES.join(', ')}`,
+      })
+      .optional()
+  ),
+  sortBy: z.preprocess(
+    emptyStringToUndefined,
+    z.enum(APPLICATION_SORT_FIELDS).default('createdAt')
+  ),
+  sortOrder: z.preprocess(
+    emptyStringToUndefined,
+    z.enum(['asc', 'desc']).default('desc')
+  ),
+};
+
 export const listApplicationsQuerySchema = z
   .object({
-    search: z.preprocess(
-      emptyStringToUndefined,
-      z
-        .string()
-        .trim()
-        .max(120, 'Search term must be at most 120 characters')
-        .optional()
-    ),
-    status: z.preprocess(
-      emptyStringToUndefined,
-      z
-        .enum(APPLICATION_STATUSES, {
-          error: `Status filter must be one of: ${APPLICATION_STATUSES.join(', ')}`,
-        })
-        .optional()
-    ),
-    jobType: z.preprocess(
-      emptyStringToUndefined,
-      z
-        .enum(JOB_TYPES, {
-          error: `Job type filter must be one of: ${JOB_TYPES.join(', ')}`,
-        })
-        .optional()
-    ),
+    ...sharedFilterAndSortFields,
     page: z.preprocess(
       emptyStringToUndefined,
       z.coerce
@@ -148,13 +160,11 @@ export const listApplicationsQuerySchema = z
         .max(100, 'Limit must be at most 100')
         .default(10)
     ),
-    sortBy: z.preprocess(
-      emptyStringToUndefined,
-      z.enum(APPLICATION_SORT_FIELDS).default('createdAt')
-    ),
-    sortOrder: z.preprocess(
-      emptyStringToUndefined,
-      z.enum(['asc', 'desc']).default('desc')
-    ),
+  })
+  .strict();
+
+export const exportApplicationsQuerySchema = z
+  .object({
+    ...sharedFilterAndSortFields,
   })
   .strict();

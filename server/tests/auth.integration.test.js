@@ -94,12 +94,45 @@ test(
       assert.equal(wrongPassRes.status, 401);
       assert.equal(wrongPassRes.headers.get('set-cookie'), null);
 
+      const tokenRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: testEmail,
+          password: 'IntegrationPassword123',
+        }),
+      });
+      assert.equal(tokenRes.status, 200);
+      const tokenCookiePair = tokenRes.headers.get('set-cookie').split(';')[0];
+
       const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
         method: 'POST',
-        headers: { Cookie: cookiePair },
+        headers: {
+          Cookie: cookiePair,
+          Origin: 'http://localhost:5173',
+        },
       });
       assert.equal(logoutRes.status, 200);
       assert.match(logoutRes.headers.get('set-cookie') || '', new RegExp(`^${AUTH_COOKIE_NAME}=;`));
+
+      // F6: Server-side tokenVersion revocation invalidates previously issued tokens across sessions
+      assert.equal(
+        (
+          await fetch(`${baseUrl}/api/auth/me`, {
+            headers: { Cookie: tokenCookiePair },
+          })
+        ).status,
+        401
+      );
+      const bearerValue = tokenCookiePair.slice(AUTH_COOKIE_NAME.length + 1);
+      assert.equal(
+        (
+          await fetch(`${baseUrl}/api/auth/me`, {
+            headers: { Authorization: `Bearer ${bearerValue}` },
+          })
+        ).status,
+        401
+      );
     } finally {
       await User.deleteOne({ email: testEmail });
       await new Promise((resolve) => server.close(resolve));

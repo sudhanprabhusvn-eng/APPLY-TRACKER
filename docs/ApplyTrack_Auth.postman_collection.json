@@ -1,8 +1,8 @@
 {
   "info": {
-    "_postman_id": "a7a3e600-8e4a-4b4e-9e6a-applytrack-phase2",
-    "name": "ApplyTrack Auth API (Phase 2)",
-    "description": "Postman collection for ApplyTrack Phase 2 backend health and HTTP-only cookie JWT authentication endpoints.",
+    "_postman_id": "a7a3e600-8e4a-4b4e-9e6a-applytrack-phase3",
+    "name": "ApplyTrack API (Phase 3 Complete)",
+    "description": "Postman collection covering ApplyTrack Health, Authentication, Profile & Password Management, Applications CRUD/Filtering/Pagination/CSV Export, Interviews CRUD/Filtering/Pagination, and Dashboard Analytics. Cookie mutations include Origin: {{clientUrl}} for fail-closed CSRF verification. For Bearer-only testing, clear the applytrack_token cookie from the cookie jar and use Authorization: Bearer {{bearerToken}} (do not send both cookie and Bearer simultaneously).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -10,91 +10,485 @@
       "key": "baseUrl",
       "value": "http://localhost:5000/api",
       "type": "string"
+    },
+    {
+      "key": "clientUrl",
+      "value": "http://localhost:5173",
+      "type": "string"
+    },
+    {
+      "key": "bearerToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userEmail",
+      "value": "user@example.com",
+      "type": "string"
+    },
+    {
+      "key": "userPassword",
+      "value": "REPLACE_WITH_PASSWORD",
+      "type": "string"
+    },
+    {
+      "key": "newPassword",
+      "value": "REPLACE_WITH_NEW_PASSWORD",
+      "type": "string"
+    },
+    {
+      "key": "applicationId",
+      "value": "REPLACE_WITH_APPLICATION_OBJECT_ID",
+      "type": "string"
+    },
+    {
+      "key": "interviewId",
+      "value": "REPLACE_WITH_INTERVIEW_OBJECT_ID",
+      "type": "string"
     }
   ],
   "item": [
     {
-      "name": "Health Check",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/health",
-          "host": ["{{baseUrl}}"],
-          "path": ["health"]
-        },
-        "description": "Verifies API availability without requiring MongoDB connectivity. Expected: 200 OK with {\"success\": true, \"message\": \"ApplyTrack API is running\"}."
-      }
-    },
-    {
-      "name": "Register User",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
+      "name": "01 - Health & Authentication",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Verifies API availability without requiring MongoDB connectivity. Expected: 200 OK."
           }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"Aarav Sharma\",\n  \"email\": \"aarav@example.com\",\n  \"password\": \"StrongPassword123\"\n}"
         },
-        "url": {
-          "raw": "{{baseUrl}}/auth/register",
-          "host": ["{{baseUrl}}"],
-          "path": ["auth", "register"]
-        },
-        "description": "Registers a new user account. Expected: 201 Created with sanitized user object (no passwordHash). Duplicate email returns 409 Conflict; invalid payload returns 400 Bad Request."
-      }
-    },
-    {
-      "name": "Login User",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
+        {
+          "name": "Register User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Applicant\",\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            },
+            "description": "Registers a new user (password max 72 UTF-8 bytes). Expected: 201 Created with sanitized user profile."
           }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"aarav@example.com\",\n  \"password\": \"StrongPassword123\"\n}"
         },
-        "url": {
-          "raw": "{{baseUrl}}/auth/login",
-          "host": ["{{baseUrl}}"],
-          "path": ["auth", "login"]
+        {
+          "name": "Login User (Cookie Jar)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "description": "Authenticates credentials and sets the HTTP-only applytrack_token cookie in Postman's cookie jar (token is omitted from JSON). Expected: 200 OK."
+          }
         },
-        "description": "Authenticates credentials and issues an HTTP-only cookie (applytrack_token). Postman automatically stores the cookie in its cookie jar for subsequent requests. Expected: 200 OK with user profile (token is not returned in JSON)."
-      }
+        {
+          "name": "Get Current User (Profile Read)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Canonical profile read endpoint using applytrack_token cookie (or Authorization: Bearer {{bearerToken}} if cookie is absent). Expected: 200 OK."
+          }
+        },
+        {
+          "name": "Logout User (Cookie & Global Revocation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{clientUrl}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "logout"]
+            },
+            "description": "Clears applytrack_token cookie and increments tokenVersion on the server, revoking all active cookie and Bearer sessions for that user. Expected: 200 OK."
+          }
+        }
+      ]
     },
     {
-      "name": "Get Current User",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/auth/me",
-          "host": ["{{baseUrl}}"],
-          "path": ["auth", "me"]
+      "name": "02 - Profile & Password Management",
+      "item": [
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{clientUrl}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Applicant Name\",\n  \"themePreference\": \"dark\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["profile"]
+            },
+            "description": "Updates name and/or themePreference (system | light | dark). Rejects unauthorized fields (email, passwordHash, tokenVersion). Expected: 200 OK."
+          }
         },
-        "description": "Returns the authenticated user's safe profile using the applytrack_token HTTP-only cookie (or optional Authorization: Bearer <token> header). Expected: 200 OK with user profile; 401 Unauthorized when missing, invalid, or expired."
-      }
+        {
+          "name": "Change Password (Cookie Mode)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{clientUrl}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{userPassword}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/password",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "password"]
+            },
+            "description": "Verifies currentPassword, enforces <= 72 UTF-8 bytes on newPassword, atomically updates hash & tokenVersion, revokes prior sessions, and rotates HTTP-only cookie. Expected: 200 OK (no token in JSON)."
+          }
+        },
+        {
+          "name": "Change Password (Bearer Mode)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bearerToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{userPassword}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/password",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "password"]
+            },
+            "description": "Clear applytrack_token cookie first so credentials do not conflict. Rotates tokenVersion and returns the newly rotated Bearer token in data.token without setting cookies. Expected: 200 OK."
+          }
+        }
+      ]
     },
     {
-      "name": "Logout User",
-      "request": {
-        "method": "POST",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/auth/logout",
-          "host": ["{{baseUrl}}"],
-          "path": ["auth", "logout"]
+      "name": "03 - Applications",
+      "item": [
+        {
+          "name": "Create Application",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{clientUrl}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company\": \"Frigga Cloud\",\n  \"role\": \"Software Developer Intern\",\n  \"jobType\": \"Internship\",\n  \"location\": \"Remote\",\n  \"jobUrl\": \"https://example.com/jobs/applytrack\",\n  \"status\": \"Applied\",\n  \"applicationDate\": \"2026-12-12\",\n  \"deadline\": \"2026-12-30\",\n  \"notes\": \"Submitted online application\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/applications",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications"]
+            },
+            "description": "Creates a new user-owned application. Expected: 201 Created."
+          }
         },
-        "description": "Clears the applytrack_token HTTP-only cookie using matching Path, HttpOnly, SameSite, and Secure attributes. Expected: 200 OK with {\"success\": true, \"message\": \"Logged out successfully\"}."
-      }
+        {
+          "name": "List Applications (Filtered & Paginated)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/applications?search=Frigga&status=Applied&jobType=Internship&page=1&limit=10&sortBy=createdAt&sortOrder=desc",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications"],
+              "query": [
+                { "key": "search", "value": "Frigga" },
+                { "key": "status", "value": "Applied" },
+                { "key": "jobType", "value": "Internship" },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" },
+                { "key": "sortBy", "value": "createdAt" },
+                { "key": "sortOrder", "value": "desc" }
+              ]
+            },
+            "description": "Lists paginated, filtered, searched, and sorted applications for the authenticated user. Expected: 200 OK."
+          }
+        },
+        {
+          "name": "Export Applications CSV",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/applications/export?sortBy=createdAt&sortOrder=desc",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "export"],
+              "query": [
+                { "key": "sortBy", "value": "createdAt" },
+                { "key": "sortOrder", "value": "desc" },
+                { "key": "status", "value": "", "disabled": true },
+                { "key": "jobType", "value": "", "disabled": true },
+                { "key": "search", "value": "", "disabled": true }
+              ]
+            },
+            "description": "Exports all matching user-owned applications across all pages as text/csv with formula-injection protection. Expected: 200 OK."
+          }
+        },
+        {
+          "name": "Get Application by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationId}}"]
+            },
+            "description": "Retrieves a single owned application by ObjectId. Expected: 200 OK; 404 if missing or foreign."
+          }
+        },
+        {
+          "name": "Update Application",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{clientUrl}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Interview\",\n  \"notes\": \"Shortlisted for technical round\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationId}}"]
+            },
+            "description": "Partially updates an owned application. Expected: 200 OK."
+          }
+        },
+        {
+          "name": "Delete Application (Cascade Interviews)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{clientUrl}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["applications", "{{applicationId}}"]
+            },
+            "description": "Atomically deletes an owned application and cascades deletion to its associated interviews inside a MongoDB transaction. Expected: 200 OK."
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Interviews",
+      "item": [
+        {
+          "name": "Create Interview",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{clientUrl}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"applicationId\": \"{{applicationId}}\",\n  \"round\": \"Technical Round 1\",\n  \"interviewDate\": \"2026-12-22T10:30:00Z\",\n  \"interviewType\": \"Technical\",\n  \"meetingLink\": \"https://meet.example.com/room\",\n  \"notes\": \"Review Node.js and MongoDB indexing\",\n  \"status\": \"Scheduled\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/interviews",
+              "host": ["{{baseUrl}}"],
+              "path": ["interviews"]
+            },
+            "description": "Creates an interview atomically coordinated with the parent owned application. Expected: 201 Created."
+          }
+        },
+        {
+          "name": "List Interviews (Filtered, Timeframe & Paginated)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/interviews?timeframe=upcoming&status=Scheduled&interviewType=Technical&page=1&limit=10&sortBy=interviewDate&sortOrder=asc",
+              "host": ["{{baseUrl}}"],
+              "path": ["interviews"],
+              "query": [
+                { "key": "timeframe", "value": "upcoming" },
+                { "key": "status", "value": "Scheduled" },
+                { "key": "interviewType", "value": "Technical" },
+                { "key": "applicationId", "value": "{{applicationId}}", "disabled": true },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" },
+                { "key": "sortBy", "value": "interviewDate" },
+                { "key": "sortOrder", "value": "asc" }
+              ]
+            },
+            "description": "Lists paginated, filtered, timeframe-scoped interviews with populated parent application summaries. Expected: 200 OK."
+          }
+        },
+        {
+          "name": "Get Interview by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/interviews/{{interviewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["interviews", "{{interviewId}}"]
+            },
+            "description": "Retrieves a single owned interview with parent application summary. Expected: 200 OK."
+          }
+        },
+        {
+          "name": "Update Interview",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{clientUrl}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Rescheduled\",\n  \"interviewDate\": \"2026-12-23T14:00:00Z\",\n  \"notes\": \"Rescheduled by interviewer\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/interviews/{{interviewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["interviews", "{{interviewId}}"]
+            },
+            "description": "Partially updates an owned interview (transactionally verifies target application ownership if applicationId changes). Expected: 200 OK."
+          }
+        },
+        {
+          "name": "Delete Interview",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{clientUrl}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/interviews/{{interviewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["interviews", "{{interviewId}}"]
+            },
+            "description": "Deletes an owned interview. Expected: 200 OK."
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Dashboard Analytics",
+      "item": [
+        {
+          "name": "Get Dashboard Statistics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics?deadlineDays=14&interviewDays=14&recentLimit=5&months=6",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics"],
+              "query": [
+                { "key": "deadlineDays", "value": "14" },
+                { "key": "interviewDays", "value": "14" },
+                { "key": "recentLimit", "value": "5" },
+                { "key": "months", "value": "6" }
+              ]
+            },
+            "description": "Returns aggregated per-user dashboard KPIs, zero-filled status/jobType/interview breakdowns, UTC monthly trend, upcoming deadlines, upcoming interviews, and recent applications. Expected: 200 OK."
+          }
+        }
+      ]
     }
   ]
 }

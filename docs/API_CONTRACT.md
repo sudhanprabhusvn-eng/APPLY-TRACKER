@@ -17,11 +17,12 @@ Base URL (local development): `http://localhost:5000/api`
 
 ## 2. Implemented Endpoints
 
-### Health Check
+### Health & Readiness Checks
 
 - **Endpoint:** `GET /api/health`
 - **Authentication:** None (public)
 - **Database Required:** No
+- **Response Headers:** Includes `X-Request-Id` correlation header on all responses
 - **Success Response (`200 OK`):**
 
 ```json
@@ -30,6 +31,12 @@ Base URL (local development): `http://localhost:5000/api`
   "message": "ApplyTrack API is running"
 }
 ```
+
+- **Endpoint:** `GET /api/health/ready`
+- **Authentication:** None (public readiness probe)
+- **Database Required:** Reports live connection state
+- **Success Response (`200 OK`):** `{ "success": true, "message": "ApplyTrack API and database are ready", "database": "connected" }`
+- **Error Response (`503 Service Unavailable`):** `{ "success": false, "message": "Database connection unavailable", "database": "disconnected" }`
 
 ### Register User
 

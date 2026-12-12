@@ -1,3 +1,5 @@
+import { getCookieSameSiteSetting } from '../config/env.js';
+
 export const AUTH_COOKIE_NAME = 'applytrack_token';
 
 const UNIT_MS = {
@@ -36,15 +38,17 @@ export function parseDurationToMs(expiresIn = process.env.JWT_EXPIRES_IN) {
 
 /**
  * Returns base cookie attributes shared across issuance and clearing.
+ * Forces `secure: true` in production or whenever `COOKIE_SAMESITE=none`.
  * @returns {import('express').CookieOptions}
  */
 export function getAuthCookieOptions() {
   const isProduction = process.env.NODE_ENV === 'production';
+  const sameSite = getCookieSameSiteSetting();
 
   return {
     httpOnly: true,
-    secure: isProduction,
-    sameSite: 'lax',
+    secure: isProduction || sameSite === 'none',
+    sameSite,
     path: '/',
   };
 }

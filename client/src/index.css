@@ -1,1 +1,82 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-brand-50: #f0f7f4;
+  --color-brand-100: #d9ede4;
+  --color-brand-200: #b4dbc9;
+  --color-brand-500: #158069;
+  --color-brand-600: #0f6856;
+  --color-brand-700: #0c5446;
+  --color-brand-900: #09362d;
+
+  --color-surface-canvas: #f8f7f4;
+  --color-surface-card: #ffffff;
+  --color-surface-muted: #f1efe9;
+  --color-surface-border: #e4e0d8;
+
+  --color-ink-primary: #18181b;
+  --color-ink-secondary: #52525b;
+  --color-ink-muted: #71717a;
+}
+
+:root[data-theme="dark"] {
+  --color-brand-50: rgba(45, 212, 191, 0.12);
+  --color-brand-100: rgba(45, 212, 191, 0.2);
+  --color-brand-200: rgba(94, 234, 212, 0.28);
+  --color-brand-500: #2dd4bf;
+  --color-brand-600: #14b8a6;
+  --color-brand-700: #5eead4;
+  --color-brand-900: #ccfbf1;
+
+  --color-surface-canvas: #121210;
+  --color-surface-card: #1a1a17;
+  --color-surface-muted: #242420;
+  --color-surface-border: #30302a;
+
+  --color-ink-primary: #f5f4ef;
+  --color-ink-secondary: #bdbab0;
+  --color-ink-muted: #8c887d;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink-primary);
+    background-color: var(--color-surface-canvas);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

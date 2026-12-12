@@ -59,6 +59,15 @@ ApplyTrack centralizes the entire workflow into one private, user-scoped workspa
 - **Profile & Settings**
   - Profile updates (`name`, `themePreference`: `system`, `light`, `dark`) and atomic compare-and-swap password rotation that immediately revokes older sessions.
 
+### User Workflows (Account Creation First)
+1. **Create Account (`/register`)**: New users start by creating an account with their full name, email address, password (`8–72` UTF-8 bytes), and confirmation password. Client validation runs before submission, and the backend (`POST /api/auth/register`) enforces `Zod` schema validation, checks email uniqueness (`409` if already registered), hashes the password with `bcryptjs`, stores the sanitized user document in MongoDB Atlas (`users`), and redirects cleanly to `/login` with a confirmation banner.
+2. **Sign In & Session Restoration (`/login`)**: Signing in (`POST /api/auth/login`) verifies credentials against MongoDB and sets an `HTTP-only` JWT cookie (`applytrack_token`). Refreshing any protected route automatically restores session state via `GET /api/auth/me`.
+3. **Dashboard Overview (`/dashboard`)**: View pipeline KPI totals, active application counts, status distribution, recent applications, upcoming deadlines, and upcoming interviews.
+4. **Manage Applications & Export CSV (`/applications`)**: Add, inspect, edit (`PATCH`), delete (with confirmation), search, filter by status/job type, sort, paginate, or export matching applications as a formula-safe CSV file.
+5. **Schedule & Track Interviews (`/interviews`)**: Create linked interview rounds (`Scheduled`, `Rescheduled`, `Completed`, `Cancelled`), toggle between List and Timeline views, filter by timeframe/format, and safely cascade-delete interviews when an application is removed.
+6. **Review Pipeline Analytics (`/analytics`)**: Track response rates, interview conversions, selection rates, 6-month trends, and status/format charts.
+7. **Profile, Theme & Password Rotation (`/profile`, `/settings`)**: Update display name and theme (`system`, `light`, `dark`), rotate password (`PATCH /api/auth/password`), or sign out (`POST /api/auth/logout`) to revoke older JWT sessions.
+
 ---
 
 ## How Frontend, Backend & MongoDB Atlas Work Together
@@ -303,32 +312,35 @@ Open `http://localhost:5173` in your browser, create an account on `/register`, 
 
 > *Note: The live UI walkthrough screenshots below were captured during localhost verification on MongoDB Atlas Cluster0 before the final typography (`Plus Jakarta Sans` + `IBM Plex Mono`) and warm paper/pine palette refresh; all workflows, API routes, and persisted MongoDB Atlas documents match the final codebase.*
 
-### 1. Authentication & Registration Feedback (`/login`)
-![Sign In Flow](screenshots/01-login-auth.png)
+### 1. Create Account (`/register`)
+![Create Account Flow](screenshots/01-create-account.png)
 
-### 2. Dashboard Overview (`/dashboard`)
-![Dashboard Overview](screenshots/02-dashboard-overview.png)
+### 2. Sign In & Registration Feedback (`/login`)
+![Sign In Flow](screenshots/02-login-auth.png)
 
-### 3. Application Details (`/applications/:id`)
-![Application Details](screenshots/03-application-details.png)
+### 3. Dashboard Overview (`/dashboard`)
+![Dashboard Overview](screenshots/03-dashboard-overview.png)
 
-### 4. Interview Management (`/interviews`)
-![Interviews Management](screenshots/04-interviews-management.png)
+### 4. Application Details (`/applications/:id`)
+![Application Details](screenshots/04-application-details.png)
 
-### 5. Analytics KPIs & Monthly Trend (`/analytics`)
-![Analytics Overview](screenshots/05-analytics-overview.png)
+### 5. Interview Management (`/interviews`)
+![Interviews Management](screenshots/05-interviews-management.png)
 
-### 6. Pipeline Status & Job Type Charts (`/analytics`)
-![Analytics Distributions](screenshots/06-analytics-distributions.png)
+### 6. Analytics KPIs & Monthly Trend (`/analytics`)
+![Analytics Overview](screenshots/06-analytics-overview.png)
 
-### 7. MongoDB Atlas — `applytrack` Collections & Indexes
-![MongoDB Atlas Collections](screenshots/07-mongodb-atlas-collections.png)
+### 7. Pipeline Status & Job Type Charts (`/analytics`)
+![Analytics Distributions](screenshots/07-analytics-distributions.png)
 
-### 8. MongoDB Atlas — Live Persisted Application Document
-![MongoDB Atlas Application Document](screenshots/08-mongodb-atlas-application-doc.png)
+### 8. MongoDB Atlas — `applytrack` Collections & Indexes
+![MongoDB Atlas Collections](screenshots/08-mongodb-atlas-collections.png)
 
-### 9. MongoDB Atlas — Cluster0 Replica Set Health
-![MongoDB Atlas Cluster Metrics](screenshots/09-mongodb-atlas-cluster-metrics.png)
+### 9. MongoDB Atlas — Live Persisted Application Document
+![MongoDB Atlas Application Document](screenshots/09-mongodb-atlas-application-doc.png)
+
+### 10. MongoDB Atlas — Cluster0 Replica Set Health
+![MongoDB Atlas Cluster Metrics](screenshots/10-mongodb-atlas-cluster-metrics.png)
 
 ---
 
@@ -337,13 +349,13 @@ Open `http://localhost:5173` in your browser, create an account on `/register`, 
 Throughout development, I paired implementation in Google Antigravity with independent reviews in VS Code using the **[Code0 VS Code Extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0)** rather than relying on a single AI pass blindly. Below are four concrete activities where Code0 identified issues, how I verified each finding myself, and the final outcome:
 
 ### 1. Strict Date Validation & Calendar Boundary Bug Discovery
-![Code0 Date Validation Review](screenshots/11-code0-validation-review.jpg)
+![Code0 Date Validation Review](screenshots/12-code0-validation-review.jpg)
 - **How Code0 helped:** During review of the Application and Interview Zod validators (`server/src/validators/applicationValidators.js` and `commonSchemas.js`), Code0 flagged that `z.coerce.date()` silently coerced `null`, booleans, and numeric `0` into `1970-01-01T00:00:00.000Z`, and also noticed that `deadline`'s union schema emitted a generic `"Invalid input"` message instead of a clear date format error.
 - **What I independently verified:** I ran direct Node checks against our Zod schemas with edge inputs (`null`, `0`, `"0"`, `true`, `"2026-02-30"`, `"1900-02-29"`, `"2000-02-29"`, `"0001-01-01"`, and negative/positive timezone offsets) and confirmed both bugs locally.
 - **Final outcome:** Built a strict `strictDateSchema` helper rejecting non-ISO dates and non-leap February dates, aligned create vs `PATCH` validation behavior, and added boundary regression tests (`tests/applications.unit.test.js`, `tests/interviews.unit.test.js`).
 
 ### 2. Multi-Document MongoDB Transaction & Concurrency Audit
-![Code0 Transaction Review](screenshots/10-code0-transaction-review.jpg)
+![Code0 Transaction Review](screenshots/11-code0-transaction-review.jpg)
 - **How Code0 helped:** When auditing Interview creation, reassignment, and cascade deletion (`server/src/services/applicationService.js`, `interviewService.js`, and `config/db.js`), Code0 highlighted two real gaps: (a) unit test mocks were not verifying that the exact Mongoose `ClientSession` propagated into every query, and (b) fallback non-transactional paths could mask integrity failures during concurrent edits/deletes.
 - **What I independently verified:** I inspected `db.js` session error handling, tightened unit mocks to record the passed `session` identity on parent write-locks, creates, updates, and cascade deletes, and tested real race conditions against our 3-node MongoDB Atlas replica set.
 - **Final outcome:** Removed silent non-transactional fallbacks on real models, added `verifyTransactionTopology` startup checks, preserved abort/cleanup errors without masking root causes, and verified `20x` concurrent `createInterview vs deleteApplication` and `20x` `reassign vs deleteApplication` live integration runs.
